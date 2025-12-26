@@ -28,6 +28,8 @@ html5lib==1.1
 sqlalchemy==2.0.22
 psycopg2-binary==2.9.9
 redis==5.0.1
+pydantic==2.5.2
+pydantic-settings==2.1.0
 
 # ML tracking & logging
 mlflow==2.8.1

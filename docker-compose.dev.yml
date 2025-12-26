@@ -77,6 +77,8 @@ services:
       - ./worker:/app/worker
       - ./lib:/app/lib
       - ./strategies:/app/strategies
+      - ./workflows:/app/workflows
+      - ./scripts:/app/scripts
       - ./config:/app/config
       - ./data:/app/data
     environment:
