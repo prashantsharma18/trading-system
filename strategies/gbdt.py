@@ -184,18 +184,52 @@ class GBDTStrategy(BaseStrategy):
 
         logger.info(f"Using {len(available_features)} features for training")
 
-        # Remove rows with any null features
-        df_clean = df.select(available_features + ["forward_return"]).drop_nulls()
+        # Fill nulls instead of dropping rows
+        # This is important because fundamentals/sentiment aren't available for all stocks/dates
+        df_clean = df.select(available_features + ["forward_return"])
+
+        # Fill nulls with 0 for most features (safer than dropping data)
+        # Technical indicators should not have nulls, but fundamentals/sentiment might
+        for col in available_features:
+            if df_clean[col].null_count() > 0:
+                df_clean = df_clean.with_columns(pl.col(col).fill_null(0))
+
+        # Cast all features to float64 to ensure consistency
+        # Filter out non-scalar columns (like lists from regime features)
+        clean_features = []
+        for col in available_features:
+            col_dtype = df_clean[col].dtype
+            # Check if it's a list type
+            if isinstance(col_dtype, pl.List):
+                logger.warning(f"Skipping list column: {col}")
+                continue
+            # Try to cast to float64
+            try:
+                if col_dtype != pl.Float64:
+                    df_clean = df_clean.with_columns(pl.col(col).cast(pl.Float64))
+                clean_features.append(col)
+            except Exception as e:
+                logger.warning(f"Could not cast {col} to Float64: {e}")
+
+        # Update available_features to only include clean features
+        available_features = clean_features
+        logger.info(f"Using {len(available_features)} features after type filtering")
+
+        # Still drop rows where forward_return is null (target variable)
+        df_clean = df_clean.filter(pl.col("forward_return").is_not_null())
 
         if df_clean.is_empty():
             logger.error("No clean training data after removing nulls")
             return None, None, []
 
-        # Extract features and target
-        X = df_clean.select(available_features).to_numpy()
-        y = df_clean["forward_return"].to_numpy()
+        # Extract features and target - now all guaranteed to be float64
+        X = df_clean.select(available_features).to_numpy(writable=True)
+        y = df_clean["forward_return"].to_numpy(writable=True)
 
         logger.info(f"Training data shape: X={X.shape}, y={y.shape}")
+        null_counts = sum(1 for col in available_features if df.select(col).null_count().item() > 0)
+        if null_counts > 0:
+            logger.info(f"Filled nulls in {null_counts} feature columns with 0")
 
         return X, y, available_features
 
@@ -374,19 +408,37 @@ class GBDTStrategy(BaseStrategy):
             logger.error(f"Available features: {df_filtered.columns}")
             return []
 
-        # Remove rows with nulls
-        df_clean = df_features.drop_nulls()
+        # Fill nulls instead of dropping (same as training)
+        df_clean = df_features
+        for col in self.feature_names:
+            if col in df_clean.columns and df_clean[col].null_count() > 0:
+                df_clean = df_clean.with_columns(pl.col(col).fill_null(0))
+
+        # Cast all features to float64 to ensure consistency (same as training)
+        # Skip list columns (same filtering as training)
+        for col in self.feature_names:
+            if col in df_clean.columns:
+                col_dtype = df_clean[col].dtype
+                # Skip list types
+                if isinstance(col_dtype, pl.List):
+                    continue
+                # Cast to float64
+                try:
+                    if col_dtype != pl.Float64:
+                        df_clean = df_clean.with_columns(pl.col(col).cast(pl.Float64))
+                except Exception:
+                    pass  # Skip problematic columns
 
         if df_clean.is_empty():
-            logger.warning(f"No stocks with clean features on {date}")
+            logger.warning(f"No stocks with features on {date}")
             return []
 
-        # Update df_filtered to only include clean rows
+        # Update df_filtered to match cleaned features
         clean_symbols = df_clean["symbol"].to_list()
         df_filtered = df_filtered.filter(pl.col("symbol").is_in(clean_symbols))
 
-        # Get feature matrix (exclude symbol column)
-        X = df_clean.select(self.feature_names).to_numpy()
+        # Get feature matrix (exclude symbol column) - now all float64
+        X = df_clean.select(self.feature_names).to_numpy(writable=True)
 
         # Generate predictions
         predictions = self.model.predict(X)

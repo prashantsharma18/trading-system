@@ -106,29 +106,34 @@ def train_gbdt_forecaster(pipeline: FeaturePipeline, regime_detector):
 
     logger.info(f"Loading features for {len(symbols)} stocks")
     logger.info(f"Date range: {start_date.date()} to {end_date.date()}")
-    
-    # Generate features for all symbols
-    all_features = []
-    
-    for i, symbol in enumerate(symbols, 1):
-        logger.info(f"  {i}/{len(symbols)}: {symbol}")
-        
-        try:
-            features_df = pipeline.generate_features_for_stock(
-                symbol=symbol,
-                start_date=start_date,
-                end_date=end_date
-            )
-            
-            if not features_df.is_empty():
-                all_features.append(features_df)
-                logger.info(f"    ✅ {len(features_df)} rows")
-            else:
-                logger.warning(f"    ⚠️  No features generated")
-        
-        except Exception as e:
-            logger.error(f"    ❌ Error: {e}")
-            continue
+
+    # Generate ALL features (technical + cross-asset + fundamentals + sentiment)
+    logger.info("Generating complete feature set (technical, cross-asset, fundamentals, sentiment)...")
+
+    try:
+        features_df = pipeline.generate_all_features(
+            start_date=start_date,
+            end_date=end_date,
+            symbols=symbols,
+            include_cross_asset=True,
+            include_regime=True,
+            include_fundamentals=True,
+            include_analyst=True,
+            include_sentiment=True
+        )
+
+        if features_df.is_empty():
+            logger.error("No features generated")
+            return None
+
+        logger.info(f"✅ Generated {len(features_df)} rows with {len(features_df.columns)} features")
+        logger.info(f"   Stocks: {len(symbols)}")
+
+        all_features = [features_df]
+
+    except Exception as e:
+        logger.error(f"❌ Feature generation failed: {e}", exc_info=True)
+        return None
     
     if not all_features:
         logger.error("No features generated for any symbol")

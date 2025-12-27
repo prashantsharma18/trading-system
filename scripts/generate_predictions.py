@@ -14,6 +14,8 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import polars as pl
+
 from lib.database import init_database, close_database
 from lib.features.pipeline import FeaturePipeline
 from lib.features.regime import RegimeDetector
@@ -90,35 +92,30 @@ def generate_predictions_for_nifty50(pipeline: FeaturePipeline, strategy: GBDTSt
     logger.info(f"\nGenerating features for {len(symbols)} stocks")
     logger.info(f"Data range: {start_date.date()} to {end_date.date()}")
 
-    all_features = []
+    # Use generate_all_features to get the complete feature set (same as training)
+    logger.info("Generating complete feature set (technical + cross-asset + fundamentals + sentiment)...")
 
-    for i, symbol in enumerate(symbols, 1):
-        logger.info(f"  {i}/{len(symbols)}: {symbol}")
+    try:
+        combined_features = pipeline.generate_all_features(
+            start_date=start_date,
+            end_date=end_date,
+            symbols=symbols,
+            include_cross_asset=True,
+            include_regime=True,
+            include_fundamentals=True,
+            include_analyst=True,
+            include_sentiment=True
+        )
 
-        try:
-            features_df = pipeline.generate_features_for_stock(
-                symbol=symbol,
-                start_date=start_date,
-                end_date=end_date
-            )
+        if combined_features.is_empty():
+            logger.error("No features generated")
+            return None
 
-            if not features_df.is_empty():
-                all_features.append(features_df)
-                logger.info(f"    ✅ {len(features_df)} rows")
-            else:
-                logger.warning(f"    ⚠️  No features generated")
+        logger.info(f"✅ Generated {len(combined_features)} rows with {len(combined_features.columns)} features")
 
-        except Exception as e:
-            logger.error(f"    ❌ Error: {e}")
-            continue
-
-    if not all_features:
-        logger.error("No features generated for any symbol")
+    except Exception as e:
+        logger.error(f"❌ Feature generation failed: {e}", exc_info=True)
         return None
-
-    # Combine all features
-    import polars as pl
-    combined_features = pl.concat(all_features)
 
     logger.info(f"\n✅ Total features: {len(combined_features)} rows, {len(combined_features.columns)} columns")
 
