@@ -388,7 +388,7 @@ class TechnicalFeatures:
         ])
 
         df = df.with_columns([
-            pl.col("obv_flow").cumsum().alias("obv")
+            pl.col("obv_flow").cum_sum().alias("obv")
         ])
 
         # Clean up intermediate column
@@ -442,14 +442,14 @@ class TechnicalFeatures:
         # Ensure data is sorted by time
         df = df.sort("time")
 
-        # Returns
-        df = TechnicalFeatures.calculate_returns(df, periods=[1, 5, 20, 60, 126, 252])
+        # Returns (adjusted for 6 months of data: use max 60-day lookback)
+        df = TechnicalFeatures.calculate_returns(df, periods=[1, 5, 20, 60])
 
         # Volatility
         df = TechnicalFeatures.calculate_volatility(df, windows=[20, 60])
 
-        # Moving averages
-        df = TechnicalFeatures.calculate_moving_averages(df, windows=[20, 50, 200])
+        # Moving averages (adjusted: 20, 50 only, skip 200-day)
+        df = TechnicalFeatures.calculate_moving_averages(df, windows=[20, 50])
 
         # Bollinger Bands
         df = TechnicalFeatures.calculate_bollinger_bands(df, window=20, num_std=2.0)
@@ -469,8 +469,8 @@ class TechnicalFeatures:
         # Volume features
         df = TechnicalFeatures.calculate_volume_features(df, windows=[20, 60])
 
-        # Price channels
-        df = TechnicalFeatures.calculate_price_channels(df, window=252)
+        # Price channels (adjusted: 120-day for 6 months of data)
+        df = TechnicalFeatures.calculate_price_channels(df, window=120)
 
         logger.info(f"Generated {len(df.columns)} total columns (including OHLCV)")
 

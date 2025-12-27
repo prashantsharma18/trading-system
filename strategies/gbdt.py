@@ -104,12 +104,12 @@ class GBDTStrategy(BaseStrategy):
         Returns:
             List of required feature names
         """
-        # Technical features
+        # Technical features (adjusted for 6 months of data)
         technical = [
-            "return_1d", "return_5d", "return_20d", "return_60d", "return_126d",
+            "return_1d", "return_5d", "return_20d", "return_60d",
             "volatility_20d", "volatility_60d",
-            "sma_20", "sma_50", "sma_200",
-            "price_to_sma_20", "price_to_sma_50", "price_to_sma_200",
+            "sma_20", "sma_50",
+            "price_to_sma_20", "price_to_sma_50",
             "bb_width", "bb_position",
             "rsi_14",
             "macd", "macd_signal", "macd_histogram",
@@ -117,7 +117,10 @@ class GBDTStrategy(BaseStrategy):
             "adx_14",
             "volume_ratio_20d", "volume_ratio_60d",
             "dollar_volume", "obv",
-            "dist_from_high_252d", "dist_from_low_252d"
+            "dist_from_high_120d", "dist_from_low_120d",
+            "high_120d", "low_120d",
+            "bb_middle", "bb_upper", "bb_lower",
+            "volume_ma_20", "volume_ma_60"
         ]
 
         # Cross-asset features (if available)
@@ -390,7 +393,7 @@ class GBDTStrategy(BaseStrategy):
 
         # Add predictions to dataframe
         df_filtered = df_filtered.with_columns([
-            pl.lit(predictions.tolist()).alias("predicted_return")
+            pl.Series("predicted_return", predictions.tolist())
         ])
 
         # Rank by predicted return
@@ -419,8 +422,8 @@ class GBDTStrategy(BaseStrategy):
         for row in df_top.iter_rows(named=True):
             # Calculate confidence based on predicted return
             # Normalize to 0-1 range using sigmoid-like function
-            pred_return = row["predicted_return"]
-            confidence = 1.0 / (1.0 + np.exp(-10 * pred_return))  # Sigmoid scaling
+            pred_return = float(row["predicted_return"])
+            confidence = float(1.0 / (1.0 + np.exp(-10 * pred_return)))  # Sigmoid scaling
 
             signal = Signal(
                 symbol=row["symbol"],

@@ -15,6 +15,9 @@ from lib.database import db, text
 from lib.features.price_volume import TechnicalFeatures
 from lib.features.cross_asset import CrossAssetFeatures
 from lib.features.regime import RegimeDetector
+from lib.features.fundamentals import FundamentalFeatures
+from lib.features.analyst import AnalystFeatures
+from lib.features.sentiment import SentimentFeatures
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +63,7 @@ class FeaturePipeline:
                 # Build query
                 query_str = """
                     SELECT time, symbol, open, high, low, close, volume, delivery_volume
-                    FROM raw_data.ohlcv
+                    FROM market_data.equity_ohlcv
                     WHERE 1=1
                 """
 
@@ -277,12 +280,111 @@ class FeaturePipeline:
 
         return df
 
+    def add_fundamental_features(self, df: pl.DataFrame) -> pl.DataFrame:
+        """
+        Add fundamental features to stock data.
+
+        Args:
+            df: Stock data with technical features
+
+        Returns:
+            DataFrame with fundamental features added
+        """
+        logger.info("Adding fundamental features")
+
+        # Load latest fundamentals for all symbols
+        symbols = df["symbol"].unique().to_list()
+        fundamentals_df = FundamentalFeatures.load_fundamentals(symbols=symbols)
+
+        if fundamentals_df.is_empty():
+            logger.warning("No fundamental features available")
+            return df
+
+        # Calculate composite scores
+        fundamentals_df = FundamentalFeatures.calculate_composite_scores(fundamentals_df)
+
+        # Merge with stock data
+        df = FundamentalFeatures.merge_with_stock_data(df, fundamentals_df)
+
+        logger.info("Fundamental features added")
+
+        return df
+
+    def add_analyst_features(self, df: pl.DataFrame) -> pl.DataFrame:
+        """
+        Add analyst features to stock data.
+
+        Args:
+            df: Stock data with other features
+
+        Returns:
+            DataFrame with analyst features added
+        """
+        logger.info("Adding analyst features")
+
+        # Load latest analyst data
+        symbols = df["symbol"].unique().to_list()
+        analyst_df = AnalystFeatures.load_analyst_data(symbols=symbols)
+
+        if analyst_df.is_empty():
+            logger.warning("No analyst features available")
+            return df
+
+        # Get current prices for upside calculation
+        current_prices = df.group_by("symbol").agg([
+            pl.col("close").last().alias("close")
+        ])
+
+        # Calculate analyst features
+        analyst_df = AnalystFeatures.calculate_analyst_features(analyst_df, current_prices)
+
+        # Merge with stock data
+        df = AnalystFeatures.merge_with_stock_data(df, analyst_df)
+
+        logger.info("Analyst features added")
+
+        return df
+
+    def add_sentiment_features(self, df: pl.DataFrame, lookback_days: int = 7) -> pl.DataFrame:
+        """
+        Add sentiment features to stock data.
+
+        Args:
+            df: Stock data with other features
+            lookback_days: Number of days to aggregate sentiment
+
+        Returns:
+            DataFrame with sentiment features added
+        """
+        logger.info("Adding sentiment features")
+
+        # Load recent sentiment data
+        symbols = df["symbol"].unique().to_list()
+        sentiment_df = SentimentFeatures.load_sentiment_data(symbols=symbols)
+
+        if sentiment_df.is_empty():
+            logger.warning("No sentiment features available")
+            return df
+
+        # Aggregate sentiment
+        sentiment_agg = SentimentFeatures.aggregate_sentiment(sentiment_df, lookback_days=lookback_days)
+
+        # Merge with stock data
+        df = SentimentFeatures.merge_with_stock_data(df, sentiment_agg)
+
+        logger.info("Sentiment features added")
+
+        return df
+
     def generate_all_features(self,
                               start_date: datetime,
                               end_date: datetime,
                               symbols: Optional[list[str]] = None,
                               include_cross_asset: bool = True,
-                              include_regime: bool = True) -> pl.DataFrame:
+                              include_regime: bool = True,
+                              include_fundamentals: bool = True,
+                              include_analyst: bool = True,
+                              include_sentiment: bool = True) -> pl.DataFrame:
         """
         Generate complete feature set.
 
@@ -294,6 +396,9 @@ class FeaturePipeline:
             symbols: List of symbols (if None, processes all)
             include_cross_asset: Whether to include cross-asset features
             include_regime: Whether to include regime features
+            include_fundamentals: Whether to include fundamental features
+            include_analyst: Whether to include analyst features
+            include_sentiment: Whether to include sentiment features
 
         Returns:
             DataFrame with complete feature set
@@ -303,7 +408,7 @@ class FeaturePipeline:
         logger.info(f"Date range: {start_date} to {end_date}")
         logger.info("=" * 80)
 
-        # Step 1: Generate stock features
+        # Step 1: Generate stock features (technical indicators)
         df = self.generate_features_for_all_stocks(start_date, end_date, symbols)
 
         if df.is_empty():
@@ -314,9 +419,21 @@ class FeaturePipeline:
         if include_cross_asset:
             df = self.add_cross_asset_features(df, start_date, end_date)
 
-        # Step 3: Add regime features
+        # Step 3: Add regime features (HMM)
         if include_regime:
             df = self.add_regime_features(df)
+
+        # Step 4: Add fundamental features
+        if include_fundamentals:
+            df = self.add_fundamental_features(df)
+
+        # Step 5: Add analyst features
+        if include_analyst:
+            df = self.add_analyst_features(df)
+
+        # Step 6: Add sentiment features
+        if include_sentiment:
+            df = self.add_sentiment_features(df)
 
         logger.info("=" * 80)
         logger.info(f"Feature generation complete!")

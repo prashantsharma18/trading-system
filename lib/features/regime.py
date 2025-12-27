@@ -139,7 +139,14 @@ class RegimeDetector:
         self.model.fit(X_normalized)
 
         logger.info(f"HMM fitted successfully. Converged: {self.model.monitor_.converged}")
-        logger.info(f"Log likelihood: {self.model.score(X_normalized):.2f}")
+
+        # Try to compute log likelihood, but skip if model is invalid
+        try:
+            log_likelihood = self.model.score(X_normalized)
+            logger.info(f"Log likelihood: {log_likelihood:.2f}")
+        except ValueError as e:
+            logger.warning(f"Could not compute log likelihood: {e}")
+            logger.warning("This typically happens with insufficient training data.")
 
         # Log regime characteristics
         self._log_regime_characteristics()

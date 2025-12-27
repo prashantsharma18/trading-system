@@ -223,7 +223,7 @@ class DataSource(ABC):
                     "check_time": result.end_time,
                     "data_source": self.source_name,
                     "completeness_pct": result.success_rate,
-                    "issues_found": result.rows_failed > 0,
+                    "issues_found": 1 if result.rows_failed > 0 else 0,  # Integer instead of boolean
                     "issues_details": result.error_message or f"{result.rows_failed} rows failed validation"
                 })
                 session.commit()

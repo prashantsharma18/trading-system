@@ -1,0 +1,56 @@
+# Prefect Deployments for Data Ingestion Flows
+#
+# Deploy with:
+#   prefect deploy --all
+#
+# Or individually:
+#   prefect deploy -n daily-update
+
+deployments:
+  # Daily market data update (runs after market close)
+  - name: daily-update
+    entrypoint: flows/data_ingestion.py:daily_data_update_flow
+    work_pool:
+      name: default
+    schedule:
+      cron: "0 16 * * 1-5"  # 4:00 PM UTC = 9:30 PM IST (Mon-Fri)
+      timezone: "UTC"
+    parameters:
+      symbol_list: "nifty50"
+      use_yahoo_fallback: true
+    description: "Daily update of Nifty 50 equity data after market close"
+    tags:
+      - data-ingestion
+      - daily
+      - equity
+
+  # Weekly full refresh (runs Sunday morning)
+  - name: weekly-refresh
+    entrypoint: flows/data_ingestion.py:daily_data_update_flow
+    work_pool:
+      name: default
+    schedule:
+      cron: "0 6 * * 0"  # 6:00 AM UTC Sunday = 11:30 AM IST
+      timezone: "UTC"
+    parameters:
+      symbol_list: "nifty100"
+      use_yahoo_fallback: true
+    description: "Weekly refresh of Nifty 100 data to catch any missed updates"
+    tags:
+      - data-ingestion
+      - weekly
+      - equity
+
+  # Historical backfill (manual trigger only)
+  - name: historical-backfill
+    entrypoint: flows/data_ingestion.py:historical_backfill_flow
+    work_pool:
+      name: default
+    parameters:
+      symbol_list: "nifty50"
+      use_yahoo_fallback: true
+    description: "Manual historical data backfill for specified date range"
+    tags:
+      - data-ingestion
+      - backfill
+      - equity

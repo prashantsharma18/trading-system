@@ -44,7 +44,7 @@ class CrossAssetFeatures:
             with db.get_session() as session:
                 query = text("""
                     SELECT time, asset, price
-                    FROM raw_data.cross_asset
+                    FROM market_data.cross_asset
                     WHERE time >= :start_date
                       AND time <= :end_date
                     ORDER BY asset, time
@@ -120,8 +120,8 @@ class CrossAssetFeatures:
         Returns:
             Wide-format DataFrame with one row per date
         """
-        # Get unique dates
-        dates = df["time"].unique().sort()
+        # Get all unique dates across all assets
+        all_dates = df.select("time").unique().sort("time")
 
         # Get list of assets
         assets = df["asset"].unique().to_list()
@@ -129,18 +129,21 @@ class CrossAssetFeatures:
         # Get list of feature columns (excluding time and asset)
         feature_cols = [col for col in df.columns if col not in ["time", "asset"]]
 
-        # Build pivoted data
-        pivot_data = {"time": dates}
+        # Start with the date column
+        result_df = all_dates
 
+        # For each asset, join its features
         for asset in assets:
-            asset_df = df.filter(pl.col("asset") == asset).sort("time")
+            asset_df = df.filter(pl.col("asset") == asset).select(["time"] + feature_cols)
 
-            for col in feature_cols:
-                # Create column name like "usdinr_price", "gold_return_1d", etc.
-                col_name = f"{asset.lower()}_{col}"
-                pivot_data[col_name] = asset_df[col].to_list()
+            # Rename columns to include asset prefix
+            rename_map = {col: f"{asset.lower()}_{col}" for col in feature_cols}
+            asset_df = asset_df.rename(rename_map)
 
-        return pl.DataFrame(pivot_data)
+            # Left join to preserve all dates
+            result_df = result_df.join(asset_df, on="time", how="left")
+
+        return result_df
 
     @staticmethod
     def calculate_momentum_indicators(df: pl.DataFrame) -> pl.DataFrame:
@@ -275,6 +278,10 @@ class CrossAssetFeatures:
 
         # Pivot to wide format
         df_wide = CrossAssetFeatures.pivot_asset_features(df)
+
+        # Forward-fill missing values (when markets are closed on different days)
+        # This ensures we use the last known value when a market is closed
+        df_wide = df_wide.fill_null(strategy="forward")
 
         # Calculate momentum indicators
         df_wide = CrossAssetFeatures.calculate_momentum_indicators(df_wide)
