@@ -73,7 +73,9 @@ def ingest_equity_data_task(
     start_date: datetime,
     end_date: datetime,
     symbols: List[str],
-    use_yahoo_fallback: bool = True
+    use_yahoo_fallback: bool = True,
+    use_batch_fetch: bool = True,
+    cache_dir: Optional[str] = "/tmp/nse_cache"
 ) -> IngestionResult:
     """
     Ingest equity OHLCV data for given date range and symbols.
@@ -83,6 +85,8 @@ def ingest_equity_data_task(
         end_date: End date for ingestion
         symbols: List of symbols to ingest
         use_yahoo_fallback: Whether to use Yahoo Finance fallback
+        use_batch_fetch: Whether to use batch fetching (much faster, recommended)
+        cache_dir: Directory to cache Bhav Copies (None = no caching, default: /tmp/nse_cache)
 
     Returns:
         IngestionResult
@@ -92,7 +96,12 @@ def ingest_equity_data_task(
         f"from {start_date.date()} to {end_date.date()}"
     )
 
-    ingestion = EquityDataIngestion(use_yahoo_fallback=use_yahoo_fallback)
+    ingestion = EquityDataIngestion(
+        use_yahoo_fallback=use_yahoo_fallback,
+        use_batch_fetch=use_batch_fetch,
+        cache_dir=cache_dir,
+        symbols=symbols
+    )
 
     # Update symbols table
     ingestion.update_symbols_table(symbols)
@@ -165,7 +174,9 @@ def historical_backfill_flow(
     start_date: str,
     end_date: str,
     symbol_list: Optional[str] = "nifty50",
-    use_yahoo_fallback: bool = True
+    use_yahoo_fallback: bool = True,
+    use_batch_fetch: bool = True,
+    cache_dir: Optional[str] = "/tmp/nse_cache"
 ):
     """
     Backfill historical equity data.
@@ -175,9 +186,11 @@ def historical_backfill_flow(
         end_date: End date in YYYY-MM-DD format
         symbol_list: Symbol list preset or comma-separated symbols (default: nifty50)
         use_yahoo_fallback: Whether to use Yahoo Finance fallback (default: True)
+        use_batch_fetch: Whether to use batch fetching (much faster, recommended, default: True)
+        cache_dir: Directory to cache Bhav Copies (None = no caching, default: /tmp/nse_cache)
 
     Example:
-        # Backfill Nifty 50 for last 6 months
+        # Backfill Nifty 50 for last 6 months (with optimizations)
         historical_backfill_flow(
             start_date="2024-06-01",
             end_date="2024-12-27",
@@ -200,6 +213,7 @@ def historical_backfill_flow(
     end_dt = datetime.strptime(end_date, "%Y-%m-%d")
 
     logger.info(f"Date range: {start_dt.date()} to {end_dt.date()}")
+    logger.info(f"Optimizations: batch_fetch={use_batch_fetch}, caching={'enabled' if cache_dir else 'disabled'}")
 
     # Initialize database
     initialize_db_task()
@@ -212,7 +226,9 @@ def historical_backfill_flow(
         start_date=start_dt,
         end_date=end_dt,
         symbols=symbols,
-        use_yahoo_fallback=use_yahoo_fallback
+        use_yahoo_fallback=use_yahoo_fallback,
+        use_batch_fetch=use_batch_fetch,
+        cache_dir=cache_dir
     )
 
     # Log result
@@ -245,7 +261,9 @@ def historical_backfill_flow(
 def daily_data_update_flow(
     date: Optional[str] = None,
     symbol_list: Optional[str] = "nifty50",
-    use_yahoo_fallback: bool = True
+    use_yahoo_fallback: bool = True,
+    use_batch_fetch: bool = True,
+    cache_dir: Optional[str] = "/tmp/nse_cache"
 ):
     """
     Daily update of equity market data.
@@ -256,9 +274,11 @@ def daily_data_update_flow(
         date: Date to update in YYYY-MM-DD format (default: yesterday)
         symbol_list: Symbol list preset or comma-separated symbols (default: nifty50)
         use_yahoo_fallback: Whether to use Yahoo Finance fallback (default: True)
+        use_batch_fetch: Whether to use batch fetching (much faster, recommended, default: True)
+        cache_dir: Directory to cache Bhav Copies (None = no caching, default: /tmp/nse_cache)
 
     Example:
-        # Update yesterday's data for Nifty 50
+        # Update yesterday's data for Nifty 50 (with optimizations)
         daily_data_update_flow()
 
         # Update specific date
@@ -278,6 +298,7 @@ def daily_data_update_flow(
         update_dt = datetime.strptime(date, "%Y-%m-%d")
 
     logger.info(f"Updating data for: {update_dt.date()}")
+    logger.info(f"Optimizations: batch_fetch={use_batch_fetch}, caching={'enabled' if cache_dir else 'disabled'}")
 
     # Initialize database
     initialize_db_task()
@@ -290,7 +311,9 @@ def daily_data_update_flow(
         start_date=update_dt,
         end_date=update_dt,
         symbols=symbols,
-        use_yahoo_fallback=use_yahoo_fallback
+        use_yahoo_fallback=use_yahoo_fallback,
+        use_batch_fetch=use_batch_fetch,
+        cache_dir=cache_dir
     )
 
     # Log result

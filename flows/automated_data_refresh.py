@@ -99,6 +99,8 @@ def fetch_daily_data(
     Implements continue-on-warning: if some symbols fail, log warning
     but continue with successful symbols.
 
+    Uses optimized batch fetching for better performance.
+
     Args:
         symbols: List of symbols to fetch
         date: Date to fetch data for
@@ -110,7 +112,13 @@ def fetch_daily_data(
     wf_logger = WorkflowLogger()
 
     try:
-        ingestion = EquityDataIngestion()
+        # Use optimized batch fetching and caching
+        ingestion = EquityDataIngestion(
+            use_yahoo_fallback=True,
+            use_batch_fetch=True,
+            cache_dir="/tmp/nse_cache",
+            symbols=symbols
+        )
 
         # Fetch data for the date
         result = ingestion.fetch_data(
