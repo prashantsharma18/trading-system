@@ -28,17 +28,22 @@ class EquityDataIngestion(DataSource):
     Uses NSE Archives as primary source with Yahoo Finance as fallback.
     """
 
-    def __init__(self, use_yahoo_fallback: bool = True):
+    def __init__(self, use_yahoo_fallback: bool = True, use_batch_fetch: bool = True, cache_dir: Optional[str] = None, symbols: Optional[List[str]] = None):
         """
         Initialize equity data ingestion.
 
         Args:
             use_yahoo_fallback: Whether to use Yahoo Finance for missing data
+            use_batch_fetch: Whether to use batch fetching (much faster for multiple symbols)
+            cache_dir: Directory to cache Bhav Copies (None = no caching, recommended: /tmp/nse_cache)
+            symbols: List of symbols to fetch (None = will use universe config)
         """
         super().__init__(source_name="equity_ohlcv")
-        self.nse_fetcher = NSEDataFetcher()
+        self.nse_fetcher = NSEDataFetcher(cache_dir=cache_dir)
         self.yahoo_fetcher = YahooFetcher() if use_yahoo_fallback else None
         self.use_yahoo_fallback = use_yahoo_fallback
+        self.use_batch_fetch = use_batch_fetch
+        self._symbols = symbols  # Store symbols for fetch_data to use
 
     def fetch_data(
         self,
@@ -59,7 +64,10 @@ class EquityDataIngestion(DataSource):
         Returns:
             Polars DataFrame with OHLCV data
         """
-        # Get symbols list
+        # Get symbols list - use parameter, then instance variable, then universe
+        if symbols is None:
+            symbols = self._symbols
+
         if symbols is None:
             # Load from universe configuration
             try:
@@ -80,29 +88,63 @@ class EquityDataIngestion(DataSource):
 
         all_data = []
 
-        for i, symbol in enumerate(symbols, 1):
-            self.logger.info(f"Progress: {i}/{len(symbols)} - {symbol}")
+        # Use batch fetching if enabled and we have multiple symbols
+        if self.use_batch_fetch and len(symbols) > 1:
+            self.logger.info(f"Using batch fetch mode (optimized for {len(symbols)} symbols)")
 
-            # Try NSE Archives first
-            df = self.nse_fetcher.fetch_historical_data(symbol, start_date, end_date)
+            # Batch fetch from NSE
+            results_dict = self.nse_fetcher.fetch_historical_data_batch(symbols, start_date, end_date)
 
-            # Fallback to Yahoo Finance if NSE failed and fallback is enabled
-            if (df is None or df.is_empty()) and self.use_yahoo_fallback:
-                self.logger.warning(f"NSE fetch failed for {symbol}, trying Yahoo Finance...")
-                df = self.yahoo_fetcher.fetch_equity_history(symbol, start_date, end_date)
+            # Track which symbols succeeded and which failed
+            successful_symbols = set(results_dict.keys())
+            failed_symbols = set(symbols) - successful_symbols
 
-                # Mark data source as Yahoo
+            # Add NSE data source tag and collect results
+            for symbol, df in results_dict.items():
                 if df is not None and not df.is_empty():
-                    df = df.with_columns(pl.lit("yahoo").alias("data_source"))
-
-            if df is not None and not df.is_empty():
-                # Mark NSE data source
-                if "data_source" not in df.columns:
                     df = df.with_columns(pl.lit("nse_bhav").alias("data_source"))
+                    all_data.append(df)
 
-                all_data.append(df)
-            else:
-                self.logger.warning(f"Failed to fetch data for {symbol}")
+            # Fallback to Yahoo Finance for failed symbols if enabled
+            if failed_symbols and self.use_yahoo_fallback:
+                self.logger.info(f"Fetching {len(failed_symbols)} failed symbols from Yahoo Finance...")
+                for symbol in failed_symbols:
+                    self.logger.info(f"  Yahoo fallback: {symbol}")
+                    df = self.yahoo_fetcher.fetch_equity_history(symbol, start_date, end_date)
+
+                    if df is not None and not df.is_empty():
+                        df = df.with_columns(pl.lit("yahoo").alias("data_source"))
+                        all_data.append(df)
+                    else:
+                        self.logger.warning(f"Failed to fetch data for {symbol} from both NSE and Yahoo")
+
+        else:
+            # Sequential fetch (original behavior, for single symbol or when batch disabled)
+            self.logger.info("Using sequential fetch mode")
+
+            for i, symbol in enumerate(symbols, 1):
+                self.logger.info(f"Progress: {i}/{len(symbols)} - {symbol}")
+
+                # Try NSE Archives first
+                df = self.nse_fetcher.fetch_historical_data(symbol, start_date, end_date)
+
+                # Fallback to Yahoo Finance if NSE failed and fallback is enabled
+                if (df is None or df.is_empty()) and self.use_yahoo_fallback:
+                    self.logger.warning(f"NSE fetch failed for {symbol}, trying Yahoo Finance...")
+                    df = self.yahoo_fetcher.fetch_equity_history(symbol, start_date, end_date)
+
+                    # Mark data source as Yahoo
+                    if df is not None and not df.is_empty():
+                        df = df.with_columns(pl.lit("yahoo").alias("data_source"))
+
+                if df is not None and not df.is_empty():
+                    # Mark NSE data source
+                    if "data_source" not in df.columns:
+                        df = df.with_columns(pl.lit("nse_bhav").alias("data_source"))
+
+                    all_data.append(df)
+                else:
+                    self.logger.warning(f"Failed to fetch data for {symbol}")
 
         if not all_data:
             self.logger.warning("No data fetched for any symbol")
@@ -342,7 +384,9 @@ def backfill_historical_data(
     start_date: datetime,
     end_date: datetime,
     symbols: Optional[List[str]] = None,
-    use_yahoo_fallback: bool = True
+    use_yahoo_fallback: bool = True,
+    use_batch_fetch: bool = True,
+    cache_dir: Optional[str] = "/tmp/nse_cache"
 ):
     """
     Backfill historical equity data.
@@ -352,22 +396,30 @@ def backfill_historical_data(
         end_date: End date for backfill
         symbols: List of symbols (None = Nifty 50)
         use_yahoo_fallback: Whether to use Yahoo Finance fallback
+        use_batch_fetch: Whether to use batch fetching (much faster, recommended)
+        cache_dir: Directory to cache Bhav Copies (None = no caching, default: /tmp/nse_cache)
 
     Returns:
         IngestionResult
     """
     logger.info(f"Starting historical backfill from {start_date.date()} to {end_date.date()}")
 
-    ingestion = EquityDataIngestion(use_yahoo_fallback=use_yahoo_fallback)
-
     # Fetch symbols if not provided
     if symbols is None:
-        symbols = ingestion.nse_fetcher.get_nifty50_symbols()
+        nse_fetcher = NSEDataFetcher()
+        symbols = nse_fetcher.get_nifty50_symbols()
+
+    ingestion = EquityDataIngestion(
+        use_yahoo_fallback=use_yahoo_fallback,
+        use_batch_fetch=use_batch_fetch,
+        cache_dir=cache_dir,
+        symbols=symbols
+    )
 
     # Update symbols table
     ingestion.update_symbols_table(symbols)
 
-    # Run ingestion
+    # Run ingestion (symbols are passed via fetch_data internally)
     result = ingestion.ingest(start_date, end_date)
 
     # Log result
@@ -385,7 +437,9 @@ def backfill_historical_data(
 def update_daily_data(
     date: Optional[datetime] = None,
     symbols: Optional[List[str]] = None,
-    use_yahoo_fallback: bool = True
+    use_yahoo_fallback: bool = True,
+    use_batch_fetch: bool = True,
+    cache_dir: Optional[str] = "/tmp/nse_cache"
 ):
     """
     Update daily equity data for a specific date.
@@ -394,6 +448,8 @@ def update_daily_data(
         date: Date to update (None = yesterday)
         symbols: List of symbols (None = Nifty 50)
         use_yahoo_fallback: Whether to use Yahoo Finance fallback
+        use_batch_fetch: Whether to use batch fetching (much faster, recommended)
+        cache_dir: Directory to cache Bhav Copies (None = no caching, default: /tmp/nse_cache)
 
     Returns:
         IngestionResult
@@ -403,16 +459,22 @@ def update_daily_data(
 
     logger.info(f"Updating daily data for {date.date()}")
 
-    ingestion = EquityDataIngestion(use_yahoo_fallback=use_yahoo_fallback)
-
     # Fetch symbols if not provided
     if symbols is None:
-        symbols = ingestion.nse_fetcher.get_nifty50_symbols()
+        nse_fetcher = NSEDataFetcher()
+        symbols = nse_fetcher.get_nifty50_symbols()
+
+    ingestion = EquityDataIngestion(
+        use_yahoo_fallback=use_yahoo_fallback,
+        use_batch_fetch=use_batch_fetch,
+        cache_dir=cache_dir,
+        symbols=symbols
+    )
 
     # Update symbols table
     ingestion.update_symbols_table(symbols)
 
-    # Run ingestion for single day
+    # Run ingestion for single day (symbols are passed via fetch_data internally)
     result = ingestion.ingest(date, date)
 
     # Log result
