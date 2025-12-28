@@ -292,20 +292,20 @@ All data sources are 100% free:
 ```bash
 # Refresh data
 docker exec trading_worker python scripts/update_daily_data.py
-docker exec trading_worker python scripts/backfill_cross_asset.py
-docker exec trading_worker python scripts/backfill_sentiment.py
+docker exec trading_worker python scripts/backfill/backfill_cross_asset.py
+docker exec trading_worker python scripts/backfill/backfill_sentiment.py
 
 # Generate predictions
-docker exec trading_worker python scripts/generate_predictions.py
+docker exec trading_worker python scripts/production/generate_predictions.py
 
 # Retrain weekly
-docker exec trading_worker python scripts/train_models.py
+docker exec trading_worker python scripts/production/train_models.py
 ```
 
 ### Verification:
 ```bash
 # Test features
-docker exec trading_worker python scripts/test_new_features.py
+docker exec trading_worker python scripts/tests/features/test_new_features.py
 
 # Check data
 docker exec trading_postgres psql -U trader -d trading_system -c "

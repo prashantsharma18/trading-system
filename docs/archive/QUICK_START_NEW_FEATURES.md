@@ -27,7 +27,7 @@
 ### Step 1: Run Migrations First
 ```bash
 # Create the new database tables
-docker exec trading_worker python scripts/run_migrations.py
+docker exec trading_worker python scripts/setup/run_migrations.py
 ```
 
 **Expected output:**
@@ -55,7 +55,7 @@ Running migration: 005_create_analyst_sentiment_tables.sql
 ### Step 2: Backfill Cross-Asset Data Only
 ```bash
 # Backfill just cross-asset (Nifty, USD/INR, VIX, Gold, Crude, SPX)
-docker exec trading_worker python scripts/backfill_cross_asset.py
+docker exec trading_worker python scripts/backfill/backfill_cross_asset.py
 ```
 
 **Time:** ~30 seconds
@@ -66,7 +66,7 @@ docker exec trading_worker python scripts/backfill_cross_asset.py
 ### Step 3: Backfill Fundamentals
 ```bash
 # Backfill fundamentals for stocks in database (auto-fetches from equity_ohlcv)
-docker exec trading_worker python scripts/backfill_fundamentals.py
+docker exec trading_worker python scripts/backfill/backfill_fundamentals.py
 ```
 
 **Time:** 1-2 minutes (rate limited to 1 stock/second)
@@ -77,7 +77,7 @@ docker exec trading_worker python scripts/backfill_fundamentals.py
 ### Step 4: Backfill Sentiment
 ```bash
 # Backfill news sentiment for last 30 days
-docker exec trading_worker python scripts/backfill_sentiment.py
+docker exec trading_worker python scripts/backfill/backfill_sentiment.py
 ```
 
 **Time:** 10-15 seconds
@@ -104,7 +104,7 @@ LIMIT 5;
 ### Step 6: Test Feature Generation
 ```bash
 # Test if all features work
-docker exec trading_worker python scripts/test_new_features.py
+docker exec trading_worker python scripts/tests/features/test_new_features.py
 ```
 
 **Expected output:**
@@ -126,7 +126,7 @@ Tests passed: 3/4
 
 ### Step 7: Retrain Model with New Features
 ```bash
-docker exec trading_worker python scripts/train_models.py
+docker exec trading_worker python scripts/production/train_models.py
 ```
 
 **What to watch for:**
@@ -138,7 +138,7 @@ docker exec trading_worker python scripts/train_models.py
 
 ### Step 8: Generate Predictions
 ```bash
-docker exec trading_worker python scripts/generate_predictions.py
+docker exec trading_worker python scripts/production/generate_predictions.py
 ```
 
 **Expected:** Predictions now incorporate fundamentals and sentiment!
@@ -150,7 +150,7 @@ docker exec trading_worker python scripts/generate_predictions.py
 **Don't use this yet** - equity backfill will fail due to NSE 404:
 ```bash
 # This will fail on equity step
-docker exec trading_worker python scripts/backfill_all_data.py
+docker exec trading_worker python scripts/backfill/backfill_all_data.py
 ```
 
 ---
@@ -255,18 +255,18 @@ FROM market_data.news_sentiment;
 # Migrations already done ✅
 
 # Backfill data:
-docker exec trading_worker python scripts/backfill_cross_asset.py
-docker exec trading_worker python scripts/backfill_fundamentals.py
-docker exec trading_worker python scripts/backfill_sentiment.py
+docker exec trading_worker python scripts/backfill/backfill_cross_asset.py
+docker exec trading_worker python scripts/backfill/backfill_fundamentals.py
+docker exec trading_worker python scripts/backfill/backfill_sentiment.py
 
 # Verify:
-docker exec trading_worker python scripts/test_new_features.py
+docker exec trading_worker python scripts/tests/features/test_new_features.py
 
 # Retrain:
-docker exec trading_worker python scripts/train_models.py
+docker exec trading_worker python scripts/production/train_models.py
 
 # Predict:
-docker exec trading_worker python scripts/generate_predictions.py
+docker exec trading_worker python scripts/production/generate_predictions.py
 ```
 
 Total time: **3-4 minutes**

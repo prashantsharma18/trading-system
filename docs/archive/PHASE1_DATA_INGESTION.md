@@ -153,7 +153,7 @@ Run the test script to verify everything works:
 docker-compose -f docker-compose.dev.yml exec worker python /app/scripts/test_ingestion.py
 
 # Or run locally (if you have Python env set up)
-python scripts/test_ingestion.py
+python scripts/tests/integration/test_ingestion.py
 ```
 
 **Expected Output:**
@@ -423,4 +423,4 @@ See `IMPLEMENTATION_GUIDE.md` for the full roadmap.
 **Need help?**
 - Check `TROUBLESHOOTING.md` for common issues
 - Review logs: `docker-compose -f docker-compose.dev.yml logs worker`
-- Test pipeline: `python scripts/test_ingestion.py`
+- Test pipeline: `python scripts/tests/integration/test_ingestion.py`

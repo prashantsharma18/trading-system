@@ -1,0 +1,60 @@
+# Automated Workflows Deployment Configuration
+# Part B: Automated Daily Workflows
+#
+# Schedule times in IST (India Standard Time = UTC+5:30):
+# - 09:00 IST = 03:30 UTC (Health Check before market open)
+# - 16:00 IST = 10:30 UTC (Data Refresh after market close at 15:30)
+# - 18:00 IST = 12:30 UTC (Model Retrain on Mondays)
+
+deployments:
+  # Daily Health Check - 09:00 IST (03:30 UTC)
+  # Validates system health before market opens at 09:15 IST
+  - name: daily-health-check
+    entrypoint: flows/health_check.py:daily_health_check_flow
+    work_pool:
+      name: default
+    schedule:
+      cron: "30 3 * * *"  # 09:00 IST daily
+      timezone: "UTC"
+    parameters: {}
+    description: "Daily system health validation before market open"
+    tags:
+      - automated
+      - health-check
+      - daily
+
+  # Daily Data Refresh - 16:00 IST (10:30 UTC)
+  # Fetches OHLCV data after NSE market closes at 15:30 IST
+  # Runs Monday-Friday only (NSE trading days)
+  - name: daily-data-refresh
+    entrypoint: flows/automated_data_refresh.py:daily_data_refresh_flow
+    work_pool:
+      name: default
+    schedule:
+      cron: "30 10 * * 1-5"  # 16:00 IST, Mon-Fri only
+      timezone: "UTC"
+    parameters:
+      universe_name: null  # Use active universe from config/universe_config.yaml
+    description: "Daily data refresh after market close"
+    tags:
+      - automated
+      - data-refresh
+      - daily
+
+  # Weekly Model Retrain - Monday 18:00 IST (12:30 UTC)
+  # Retrains models with latest features collected during the week
+  # Requires manual approval before deployment (user preference)
+  - name: weekly-model-retrain
+    entrypoint: flows/automated_model_retrain.py:weekly_model_retrain_flow
+    work_pool:
+      name: default
+    schedule:
+      cron: "30 12 * * 1"  # 18:00 IST on Mondays
+      timezone: "UTC"
+    parameters: {}
+    description: "Weekly model retraining with manual approval"
+    tags:
+      - automated
+      - model-retrain
+      - weekly
+      - manual-approval

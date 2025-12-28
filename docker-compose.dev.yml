@@ -81,22 +81,26 @@ services:
       - ./scripts:/app/scripts
       - ./config:/app/config
       - ./data:/app/data
+      - ./flows:/app/flows
+      - ./db:/app/db
     environment:
       - DATABASE_URL=postgresql://${DB_USER:-trader}:${DB_PASSWORD:-dev_password}@postgres:5432/${DB_NAME:-trading_system}
       - REDIS_URL=redis://redis:6379
       - ENVIRONMENT=${ENVIRONMENT:-development}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - PREFECT_API_URL=http://prefect-server:4200/api
       - PYTHONUNBUFFERED=1
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      prefect-server:
+        condition: service_started
     networks:
       - trading_network
-    # Worker keeps container running in dev mode (no prefect agent yet)
-    command: tail -f /dev/null
+    command: prefect worker start -p default
 
   streamlit:
     build:
@@ -193,12 +197,33 @@ services:
     networks:
       - trading_network
 
+  prefect-server:
+    image: prefecthq/prefect:3.6.8-python3.11
+    container_name: trading_prefect_server
+    restart: unless-stopped
+    volumes:
+      - prefect_data:/root/.prefect
+    environment:
+      - PREFECT_UI_API_URL=http://localhost:4200/api
+      - PREFECT_API_URL=http://prefect-server:4200/api
+      - PREFECT_SERVER_API_HOST=0.0.0.0
+      - PREFECT_API_DATABASE_CONNECTION_URL=postgresql+asyncpg://${DB_USER:-trader}:${DB_PASSWORD:-dev_password}@postgres:5432/${DB_NAME:-trading_system}
+    ports:
+      - "4200:4200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - trading_network
+    command: prefect server start --host 0.0.0.0
+
 volumes:
   postgres_data:
   redis_data:
   mlflow_data:
   prometheus_data:
   grafana_data:
+  prefect_data:
 
 networks:
   trading_network:

@@ -126,6 +126,48 @@ kubectl get pods
 kubectl get services
 ```
 
+## Documentation
+
+Comprehensive documentation is organized for easy reference:
+
+### Getting Started
+- **[INSTALLATION.md](INSTALLATION.md)** - Complete end-to-end installation guide (45-60 minutes)
+- **[GETTING_STARTED.md](GETTING_STARTED.md)** - Quick 5-minute setup for new users
+- **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** - Solutions to common issues
+
+### Project Information
+- **[PROJECT_SUMMARY.md](PROJECT_SUMMARY.md)** - What we achieved, current status, performance metrics
+- **[IMPLEMENTATION.md](IMPLEMENTATION.md)** - Technical details of what's implemented
+- **[IMPLEMENTATION_GUIDE.md](IMPLEMENTATION_GUIDE.md)** - Original 26-week roadmap
+
+### Original Design Documents
+- **[trading-system-master-plan.md](trading-system-master-plan.md)** - Original master plan (reference)
+- **[tech-stack-architecture.md](tech-stack-architecture.md)** - Technology stack decisions (reference)
+
+### Scripts & Operations
+- **[scripts/README.md](scripts/README.md)** - Complete scripts documentation
+- **[scripts/MIGRATION_GUIDE.md](scripts/MIGRATION_GUIDE.md)** - Scripts reorganization reference
+
+### Historical Documents
+- **[docs/archive/](docs/archive/)** - Phase-specific status, fixes, and development notes
+
+## Current Project Status
+
+**Phase Completion**: 40% (2 of 5 phases complete)
+
+**Completed Phases**:
+- ✅ **Phase 1**: Data Ingestion (NSE, Yahoo Finance, Screener.in, Economic Times)
+- ✅ **Phase 2**: Feature Engineering (97 features) + ML Models (HMM + GBDT)
+
+**Key Achievement**: **GBDT Sharpe Ratio 2.45** (63% above target)
+
+**Pending Phases**:
+- ⏳ **Phase 3**: Portfolio Optimization
+- ⏳ **Phase 4**: Risk Management
+- ⏳ **Phase 5**: Production Deployment
+
+See [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md) for detailed metrics and achievements.
+
 ## Implementation Phases
 
 ### Phase 1: Foundation (Weeks 1-4)

@@ -38,7 +38,7 @@ All data sources are free and no API payments required!
 - **Scraper:** [lib/data/cross_asset_ingestion.py](lib/data/cross_asset_ingestion.py)
 - **Features:** [lib/features/cross_asset.py](lib/features/cross_asset.py) (already existed)
 - **Migration:** [db/migrations/003_create_cross_asset_table.sql](db/migrations/003_create_cross_asset_table.sql)
-- **Backfill:** [scripts/backfill_cross_asset.py](scripts/backfill_cross_asset.py)
+- **Backfill:** [scripts/backfill/backfill_cross_asset.py](scripts/backfill/backfill_cross_asset.py)
 
 ---
 
@@ -205,7 +205,7 @@ docker-compose -f docker-compose.dev.yml up -d worker
 ### Step 2: Run Complete Data Backfill
 ```bash
 # All-in-one backfill (equity + cross-asset + fundamentals + sentiment)
-docker exec trading_worker python scripts/backfill_all_data.py
+docker exec trading_worker python scripts/backfill/backfill_all_data.py
 ```
 
 This will:
@@ -220,14 +220,14 @@ This will:
 ### Step 3: Test Feature Generation
 ```bash
 # Test with all features enabled
-docker exec trading_worker python scripts/test_features.py
+docker exec trading_worker python scripts/tests/features/test_features.py
 ```
 
 This should now generate ~79 features instead of 43.
 
 ### Step 4: Retrain GBDT Model
 ```bash
-docker exec trading_worker python scripts/train_models.py
+docker exec trading_worker python scripts/production/train_models.py
 ```
 
 The GBDT will now train on the expanded feature set. Expect:
@@ -237,7 +237,7 @@ The GBDT will now train on the expanded feature set. Expect:
 
 ### Step 5: Generate Predictions
 ```bash
-docker exec trading_worker python scripts/generate_predictions.py
+docker exec trading_worker python scripts/production/generate_predictions.py
 ```
 
 Predictions will now incorporate fundamentals, analyst sentiment, and news sentiment.
@@ -250,15 +250,15 @@ If you want to backfill data sources separately:
 
 ```bash
 # Just cross-asset
-docker exec trading_worker python scripts/backfill_cross_asset.py
+docker exec trading_worker python scripts/backfill/backfill_cross_asset.py
 
 # Just equity (already done)
-docker exec trading_worker python scripts/backfill_data.py
+docker exec trading_worker python scripts/backfill/backfill_data.py
 ```
 
 For fundamentals and sentiment, use the unified script:
 ```bash
-docker exec trading_worker python scripts/backfill_all_data.py
+docker exec trading_worker python scripts/backfill/backfill_all_data.py
 ```
 
 ---
@@ -345,8 +345,8 @@ After retraining, check which features matter:
 8. `db/migrations/003_create_cross_asset_table.sql`
 9. `db/migrations/004_create_fundamentals_table.sql`
 10. `db/migrations/005_create_analyst_sentiment_tables.sql`
-11. `scripts/backfill_cross_asset.py`
-12. `scripts/backfill_all_data.py`
+11. `scripts/backfill/backfill_cross_asset.py`
+12. `scripts/backfill/backfill_all_data.py`
 
 ### Modified Files (2 files)
 1. `lib/features/pipeline.py` - Added new feature integration methods
