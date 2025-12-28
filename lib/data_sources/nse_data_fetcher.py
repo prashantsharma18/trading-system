@@ -97,6 +97,142 @@ class NSEDataFetcher:
             logger.error(f"Failed to fetch Nifty 100 list: {e}")
             return []
 
+    def _fetch_index_symbols(self, url: str, symbol_col: str = 'Symbol') -> List[str]:
+        """
+        Generic method to fetch symbols from any NSE index CSV.
+
+        Args:
+            url: NSE archives CSV URL
+            symbol_col: Column name containing symbols
+
+        Returns:
+            List of stock symbols
+        """
+        try:
+            self._rate_limit()
+            df = pd.read_csv(url)
+
+            # Handle both 'Symbol' and 'SYMBOL' column names
+            if symbol_col in df.columns:
+                symbols = df[symbol_col].tolist()
+            elif symbol_col.upper() in df.columns:
+                symbols = df[symbol_col.upper()].tolist()
+            elif symbol_col.lower() in df.columns:
+                symbols = df[symbol_col.lower()].tolist()
+            else:
+                logger.error(f"Symbol column '{symbol_col}' not found in CSV. Columns: {df.columns.tolist()}")
+                return []
+
+            # Remove any NaN values
+            symbols = [s for s in symbols if pd.notna(s)]
+
+            return symbols
+
+        except Exception as e:
+            logger.error(f"Failed to fetch index symbols from {url}: {e}")
+            return []
+
+    def get_nifty_next_50_symbols(self) -> List[str]:
+        """
+        Get Nifty Next 50 symbols (stocks ranked 51-100 by market cap).
+
+        Returns:
+            List of stock symbols
+        """
+        logger.info("Fetching Nifty Next 50 symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftynxt50list.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty Next 50 symbols")
+        return symbols
+
+    def get_nifty200_symbols(self) -> List[str]:
+        """Get Nifty 200 symbols."""
+        logger.info("Fetching Nifty 200 symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_nifty200list.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty 200 symbols")
+        return symbols
+
+    def get_nifty500_symbols(self) -> List[str]:
+        """Get Nifty 500 symbols."""
+        logger.info("Fetching Nifty 500 symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_nifty500list.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty 500 symbols")
+        return symbols
+
+    def get_nifty_midcap_150_symbols(self) -> List[str]:
+        """Get Nifty Midcap 150 symbols."""
+        logger.info("Fetching Nifty Midcap 150 symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftymidcap150list.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty Midcap 150 symbols")
+        return symbols
+
+    def get_nifty_smallcap_250_symbols(self) -> List[str]:
+        """Get Nifty Smallcap 250 symbols."""
+        logger.info("Fetching Nifty Smallcap 250 symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftysmallcap250list.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty Smallcap 250 symbols")
+        return symbols
+
+    def get_nifty_bank_symbols(self) -> List[str]:
+        """Get Nifty Bank index symbols."""
+        logger.info("Fetching Nifty Bank symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftybanklist.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty Bank symbols")
+        return symbols
+
+    def get_nifty_it_symbols(self) -> List[str]:
+        """Get Nifty IT index symbols."""
+        logger.info("Fetching Nifty IT symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftyitlist.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty IT symbols")
+        return symbols
+
+    def get_nifty_pharma_symbols(self) -> List[str]:
+        """Get Nifty Pharma index symbols."""
+        logger.info("Fetching Nifty Pharma symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftypharmalist.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty Pharma symbols")
+        return symbols
+
+    def get_nifty_auto_symbols(self) -> List[str]:
+        """Get Nifty Auto index symbols."""
+        logger.info("Fetching Nifty Auto symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftyautolist.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty Auto symbols")
+        return symbols
+
+    def get_nifty_fmcg_symbols(self) -> List[str]:
+        """Get Nifty FMCG index symbols."""
+        logger.info("Fetching Nifty FMCG symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftyfmcglist.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty FMCG symbols")
+        return symbols
+
+    def get_nifty_energy_symbols(self) -> List[str]:
+        """Get Nifty Energy index symbols."""
+        logger.info("Fetching Nifty Energy symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftyenergylist.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty Energy symbols")
+        return symbols
+
+    def get_nifty_metal_symbols(self) -> List[str]:
+        """Get Nifty Metal index symbols."""
+        logger.info("Fetching Nifty Metal symbols...")
+        url = f"{self.ARCHIVES_BASE}/content/indices/ind_niftymetallist.csv"
+        symbols = self._fetch_index_symbols(url)
+        logger.info(f"✅ Fetched {len(symbols)} Nifty Metal symbols")
+        return symbols
+
     def get_all_equity_symbols(self) -> List[str]:
         """Get all equity symbols from NSE."""
         logger.info("Fetching all equity symbols...")

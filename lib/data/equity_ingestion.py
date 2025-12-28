@@ -16,6 +16,7 @@ from lib.data.base import DataSource
 from lib.data_sources.nse_data_fetcher import NSEDataFetcher
 from lib.data_sources.yahoo_fetcher import YahooFetcher
 from lib.database import db
+from lib.config.universe_manager import UniverseManager
 
 logger = logging.getLogger(__name__)
 
@@ -39,24 +40,40 @@ class EquityDataIngestion(DataSource):
         self.yahoo_fetcher = YahooFetcher() if use_yahoo_fallback else None
         self.use_yahoo_fallback = use_yahoo_fallback
 
-    def fetch_data(self, start_date: datetime, end_date: datetime, symbols: Optional[List[str]] = None) -> pl.DataFrame:
+    def fetch_data(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        symbols: Optional[List[str]] = None,
+        universe: Optional[str] = None
+    ) -> pl.DataFrame:
         """
         Fetch OHLCV data for equity symbols.
 
         Args:
             start_date: Start date
             end_date: End date
-            symbols: List of symbols to fetch (None = Nifty 50)
+            symbols: List of symbols to fetch (overrides universe if provided)
+            universe: Universe name from config (e.g., 'standard_trading', 'midcap_focus')
 
         Returns:
             Polars DataFrame with OHLCV data
         """
         # Get symbols list
         if symbols is None:
-            self.logger.info("Fetching Nifty 50 symbols...")
-            symbols = self.nse_fetcher.get_nifty50_symbols()
+            # Load from universe configuration
+            try:
+                universe_mgr = UniverseManager()
+                symbols = universe_mgr.get_universe_symbols(universe)
+                self.logger.info(f"Loaded {len(symbols)} symbols from universe: '{universe or universe_mgr.active_universe}'")
+            except Exception as e:
+                self.logger.error(f"Failed to load universe: {e}")
+                # Fallback to Nifty 50
+                self.logger.info("Falling back to Nifty 50...")
+                symbols = self.nse_fetcher.get_nifty50_symbols()
+
             if not symbols:
-                self.logger.error("Failed to fetch Nifty 50 symbols")
+                self.logger.error("Failed to fetch symbols")
                 return pl.DataFrame()
 
         self.logger.info(f"Fetching data for {len(symbols)} symbols from {start_date.date()} to {end_date.date()}")

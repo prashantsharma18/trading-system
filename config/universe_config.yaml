@@ -1,0 +1,194 @@
+# Stock Universe Configuration
+# Controls which stocks are loaded into the trading system
+# Edit this file to change which stocks to trade
+
+# Active configuration name (can switch between different universes)
+active_universe: "standard_trading"
+
+# Universe Definitions
+universes:
+  # Standard trading universe (Nifty 50 + Next 50 = 100 large-cap stocks)
+  standard_trading:
+    description: "Top 100 large-cap stocks for primary trading"
+    enabled: true
+    indices:
+      - nifty50
+      - nifty_next_50
+    exclusions: []  # Add symbols to exclude: ["SBIN", "YESBANK"]
+    custom_additions: []  # Add custom symbols not in indices
+
+  # Nifty 50 only (conservative)
+  nifty50_only:
+    description: "Top 50 blue-chip stocks only"
+    enabled: true
+    indices:
+      - nifty50
+    exclusions: []
+    custom_additions: []
+
+  # Midcap focus (150 mid-cap stocks)
+  midcap_focus:
+    description: "Mid-cap universe for growth strategies"
+    enabled: true
+    indices:
+      - nifty_midcap_150
+    exclusions: []
+    custom_additions: []
+
+  # Broad market (500 stocks)
+  broad_market:
+    description: "Nifty 500 - broad market coverage"
+    enabled: true
+    indices:
+      - nifty500
+    exclusions: []
+    custom_additions: []
+
+  # Sector rotation (sector indices only)
+  sector_rotation:
+    description: "Sector-based strategy universe"
+    enabled: true
+    indices:
+      - nifty_bank
+      - nifty_it
+      - nifty_pharma
+      - nifty_auto
+      - nifty_fmcg
+      - nifty_energy
+      - nifty_metal
+    exclusions: []
+    custom_additions: []
+
+  # Banking focus
+  banking_focus:
+    description: "Banking sector stocks"
+    enabled: true
+    indices:
+      - nifty_bank
+    exclusions: []
+    custom_additions: []
+
+  # Manual selection (explicitly list symbols)
+  manual_selection:
+    description: "Manually curated stock list"
+    enabled: true
+    symbols:
+      - "RELIANCE"
+      - "TCS"
+      - "INFY"
+      - "HDFCBANK"
+      - "ICICIBANK"
+      - "KOTAKBANK"
+      - "BHARTIARTL"
+      - "ITC"
+      - "LT"
+      - "AXISBANK"
+    exclusions: []
+    custom_additions: []
+
+# Index Registry (maps index name to NSE CSV URL)
+index_registry:
+  nifty50:
+    display_name: "Nifty 50"
+    category: "broad_market"
+    market_cap: "large_cap"
+    url: "https://archives.nseindia.com/content/indices/ind_nifty50list.csv"
+    expected_count: 50
+
+  nifty_next_50:
+    display_name: "Nifty Next 50"
+    category: "broad_market"
+    market_cap: "large_cap"
+    url: "https://archives.nseindia.com/content/indices/ind_niftynxt50list.csv"
+    expected_count: 50
+
+  nifty100:
+    display_name: "Nifty 100"
+    category: "broad_market"
+    market_cap: "large_cap"
+    url: "https://archives.nseindia.com/content/indices/ind_nifty100list.csv"
+    expected_count: 100
+
+  nifty200:
+    display_name: "Nifty 200"
+    category: "broad_market"
+    market_cap: "large_cap"
+    url: "https://archives.nseindia.com/content/indices/ind_nifty200list.csv"
+    expected_count: 200
+
+  nifty500:
+    display_name: "Nifty 500"
+    category: "broad_market"
+    market_cap: "mixed"
+    url: "https://archives.nseindia.com/content/indices/ind_nifty500list.csv"
+    expected_count: 500
+
+  nifty_midcap_150:
+    display_name: "Nifty Midcap 150"
+    category: "broad_market"
+    market_cap: "mid_cap"
+    url: "https://archives.nseindia.com/content/indices/ind_niftymidcap150list.csv"
+    expected_count: 150
+
+  nifty_smallcap_250:
+    display_name: "Nifty Smallcap 250"
+    category: "broad_market"
+    market_cap: "small_cap"
+    url: "https://archives.nseindia.com/content/indices/ind_niftysmallcap250list.csv"
+    expected_count: 250
+
+  nifty_bank:
+    display_name: "Nifty Bank"
+    category: "sector"
+    sector: "banking"
+    url: "https://archives.nseindia.com/content/indices/ind_niftybanklist.csv"
+    expected_count: 12
+
+  nifty_it:
+    display_name: "Nifty IT"
+    category: "sector"
+    sector: "information_technology"
+    url: "https://archives.nseindia.com/content/indices/ind_niftyitlist.csv"
+    expected_count: 10
+
+  nifty_pharma:
+    display_name: "Nifty Pharma"
+    category: "sector"
+    sector: "pharmaceuticals"
+    url: "https://archives.nseindia.com/content/indices/ind_niftypharmalist.csv"
+    expected_count: 10
+
+  nifty_auto:
+    display_name: "Nifty Auto"
+    category: "sector"
+    sector: "automobile"
+    url: "https://archives.nseindia.com/content/indices/ind_niftyautolist.csv"
+    expected_count: 15
+
+  nifty_fmcg:
+    display_name: "Nifty FMCG"
+    category: "sector"
+    sector: "fmcg"
+    url: "https://archives.nseindia.com/content/indices/ind_niftyfmcglist.csv"
+    expected_count: 15
+
+  nifty_energy:
+    display_name: "Nifty Energy"
+    category: "sector"
+    sector: "energy"
+    url: "https://archives.nseindia.com/content/indices/ind_niftyenergylist.csv"
+    expected_count: 10
+
+  nifty_metal:
+    display_name: "Nifty Metal"
+    category: "sector"
+    sector: "metals"
+    url: "https://archives.nseindia.com/content/indices/ind_niftymetallist.csv"
+    expected_count: 15
+
+# Cache Settings
+cache:
+  enabled: true
+  ttl_hours: 24
+  storage: "file"  # "file" or "redis"
+  cache_dir: ".cache/universe"  # Directory for file-based caching
