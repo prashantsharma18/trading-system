@@ -836,3 +836,104 @@ Your trading system is now fully installed and operational.
 - ✅ Complete monitoring and logging
 
 **Ready for**: Daily predictions, portfolio optimization (Phase 3), and risk management (Phase 4).
+
+
+```
+docker exec -i trading_postgres psql -U trader -d trading_system << 'EOF'
+-- Comprehensive data verification
+\echo '=========================================='
+\echo 'DATA VERIFICATION AFTER BACKFILL'
+\echo '=========================================='
+\echo ''
+
+-- 1. OHLCV data
+\echo '1. EQUITY OHLCV DATA'
+SELECT 
+  COUNT(*) as total_rows,
+  COUNT(DISTINCT symbol) as unique_symbols,
+  MIN(time::date) as earliest_date,
+  MAX(time::date) as latest_date,
+  ROUND(AVG(volume)::numeric, 0) as avg_volume
+FROM market_data.equity_ohlcv;
+
+\echo ''
+\echo 'Top 10 symbols by data points:'
+SELECT 
+  symbol,
+  COUNT(*) as rows,
+  MIN(time::date) as earliest,
+  MAX(time::date) as latest
+FROM market_data.equity_ohlcv
+GROUP BY symbol
+ORDER BY COUNT(*) DESC
+LIMIT 10;
+
+\echo ''
+
+-- 2. Cross-asset data
+\echo '2. CROSS-ASSET DATA'
+SELECT 
+  COUNT(*) as total_rows,
+  COUNT(DISTINCT asset) as unique_assets,
+  MIN(time::date) as earliest_date,
+  MAX(time::date) as latest_date
+FROM market_data.cross_asset;
+
+\echo ''
+\echo 'Cross-asset breakdown:'
+SELECT 
+  asset,
+  COUNT(*) as rows,
+  MIN(time::date) as earliest,
+  MAX(time::date) as latest
+FROM market_data.cross_asset
+GROUP BY asset
+ORDER BY asset;
+
+\echo ''
+
+-- 3. Fundamentals data
+\echo '3. FUNDAMENTALS DATA'
+SELECT 
+  COUNT(*) as total_rows,
+  COUNT(DISTINCT symbol) as unique_symbols,
+  MIN(as_of_date) as earliest_date,
+  MAX(as_of_date) as latest_date
+FROM market_data.fundamentals;
+
+\echo ''
+\echo 'Sample fundamentals (5 symbols):'
+SELECT 
+  symbol,
+  COUNT(*) as quarters,
+  MIN(as_of_date) as earliest,
+  MAX(as_of_date) as latest
+FROM market_data.fundamentals
+GROUP BY symbol
+ORDER BY COUNT(*) DESC
+LIMIT 5;
+
+\echo ''
+
+-- 4. Sentiment data
+\echo '4. NEWS SENTIMENT DATA'
+SELECT 
+  COUNT(*) as total_rows,
+  COUNT(DISTINCT symbol) as unique_symbols
+FROM market_data.news_sentiment;
+
+\echo ''
+
+-- 5. Symbols registry
+\echo '5. SYMBOL REGISTRY'
+SELECT 
+  COUNT(*) as total_symbols,
+  COUNT(DISTINCT exchange) as exchanges
+FROM market_data.symbols;
+
+\echo ''
+\echo '=========================================='
+\echo 'SUMMARY'
+\echo '=========================================='
+EOF
+```

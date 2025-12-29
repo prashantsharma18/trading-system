@@ -38,7 +38,7 @@ def fetch_symbols_task(symbol_list: Optional[str] = None) -> List[str]:
     Fetch list of symbols to ingest.
 
     Args:
-        symbol_list: Comma-separated symbol list or preset name (nifty50, nifty100, all)
+        symbol_list: Comma-separated symbol list or preset name (nifty50, nifty100, nifty500, all)
 
     Returns:
         List of symbols
@@ -53,6 +53,9 @@ def fetch_symbols_task(symbol_list: Optional[str] = None) -> List[str]:
     elif symbol_list.lower() == "nifty100":
         logger.info("Fetching Nifty 100 symbols...")
         symbols = fetcher.get_nifty100_symbols()
+    elif symbol_list.lower() == "nifty500":
+        logger.info("Fetching Nifty 500 symbols...")
+        symbols = fetcher.get_nifty500_symbols()
     elif symbol_list.lower() == "all":
         logger.info("Fetching all equity symbols...")
         symbols = fetcher.get_all_equity_symbols()

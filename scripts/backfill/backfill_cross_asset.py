@@ -66,13 +66,14 @@ def main():
         # Skip migration - table already created via manual migration
         # If needed, run: scripts/run_migrations.py
 
-        # Date range: last 180 days (6 months) - same as equity data
+        # Date range: last 730 days (2 years) - match equity data backfill
         end_date = datetime.now()
-        start_date = end_date - timedelta(days=180)
+        start_date = end_date - timedelta(days=730)
 
         logger.info(f"\n2. Backfilling cross-asset data from {start_date.date()} to {end_date.date()}")
         logger.info("   Assets: Nifty 50, USD/INR, India VIX, Gold, Crude, S&P 500")
         logger.info("   Source: Yahoo Finance (free)")
+        logger.info("   Duration: 2 years (~730 days, ~504 trading days)")
 
         # Run backfill
         data_points = backfill_cross_asset_data(start_date, end_date)
