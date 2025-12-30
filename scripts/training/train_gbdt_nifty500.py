@@ -25,6 +25,7 @@ from lib.database import init_database, close_database
 from lib.features.pipeline import FeaturePipeline
 from lib.features.regime import RegimeDetector
 from lib.config.liquidity_filter import LiquidityFilter
+from lib.mlflow_integration import MLflowTracker, FeatureSetVersioning
 from strategies.gbdt import GBDTStrategy
 
 logging.basicConfig(
@@ -174,11 +175,16 @@ def train_phase2_nifty500():
         # ========================================
         logger.info("\n6. Configuring GBDT hyperparameters...")
 
+        # Feature set version (configurable via environment variable)
+        FEATURE_VERSION = os.environ.get("FEATURE_VERSION", "v3_full_ml")
+        UNIVERSE_NAME = "nifty500"
+
         # Adjusted for 63,000 samples (250 stocks × 252 days)
         config = {
             "forecast_horizon": 5,  # Predict 5-day forward returns
             "top_pct": 0.20,        # Select top 20% stocks
             "max_positions": 20,    # Max 20 positions
+            "mlflow_enabled": True,  # Enable MLflow tracking
             "lgbm_params": {
                 "objective": "regression",
                 "metric": "rmse",
@@ -209,7 +215,9 @@ def train_phase2_nifty500():
         # ========================================
         # 7. TRAIN GBDT MODEL
         # ========================================
-        logger.info("\n7. Training GBDT model...")
+        logger.info("\n7. Training GBDT model with MLflow tracking...")
+        logger.info(f"   Universe: {UNIVERSE_NAME}")
+        logger.info(f"   Feature version: {FEATURE_VERSION}")
         logger.info("   This should take 3-8 minutes...")
         logger.info("   Target: <15 minutes")
 
@@ -217,15 +225,27 @@ def train_phase2_nifty500():
 
         strategy = GBDTStrategy(config=config)
 
-        success = strategy.train_model(df=features_df, validation_split=0.2)
+        # Train model with MLflow tracking
+        results = strategy.train_model(
+            df=features_df,
+            start_date=start_date,
+            end_date=end_date,
+            feature_version=FEATURE_VERSION,
+            universe_name=UNIVERSE_NAME,
+            validation_split=0.2
+        )
 
         train_time = time.time() - train_start
 
-        if not success:
+        if not results.get("success"):
             logger.error("❌ GBDT training failed")
             return None
 
         logger.info(f"\n✅ Training complete ({train_time:.1f}s = {train_time/60:.1f} min)")
+        logger.info(f"   Train RMSE: {results['train_rmse']:.4f}")
+        logger.info(f"   Val RMSE: {results['val_rmse']:.4f}")
+        logger.info(f"   Correlation: {results['correlation']:.3f}")
+        logger.info(f"   MLflow run ID: {results['mlflow_run_id']}")
 
         # Check training time
         if train_time < 900:  # 15 minutes
@@ -260,18 +280,42 @@ def train_phase2_nifty500():
                         logger.info(f"     {i:2d}. {feat:30s}: {imp:8.1f}")
 
         # ========================================
-        # 9. SAVE MODEL
+        # 9. SAVE MODEL TO MLFLOW REGISTRY
         # ========================================
-        logger.info("\n9. Saving model...")
+        logger.info("\n9. Saving model to MLflow Registry...")
 
+        model_name = f"gbdt_{UNIVERSE_NAME}"
+
+        try:
+            model_version = strategy.save_to_mlflow_registry(
+                model_name=model_name,
+                stage="Staging",
+                description=f"GBDT trained on {UNIVERSE_NAME} with {FEATURE_VERSION} features - {datetime.now():%Y-%m-%d}"
+            )
+
+            logger.info(f"   ✅ Model registered to MLflow: {model_name} v{model_version} (Staging)")
+            logger.info(f"   MLflow UI: http://localhost:5000/#/models/{model_name}/versions/{model_version}")
+
+        except Exception as e:
+            logger.error(f"   ⚠️  Failed to register model to MLflow: {e}")
+        finally:
+            # End MLflow run
+            import mlflow
+            mlflow.end_run()
+
+        # Also save as pickle (backward compatibility)
+        logger.info("\n   Also saving pickle backup...")
         model_dir = Path("/app/models/saved")
         model_dir.mkdir(parents=True, exist_ok=True)
-
         model_path = model_dir / "gbdt_nifty500_phase2.pkl"
 
-        strategy.save_model(str(model_path))
+        # Suppress deprecation warning for intentional backward compatibility
+        import warnings
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message=".*save_model.*deprecated.*")
+            strategy.save_model(str(model_path))
 
-        logger.info(f"   ✅ Model saved to: {model_path}")
+        logger.info(f"   ✅ Pickle backup saved to: {model_path}")
 
         # ========================================
         # 10. SUMMARY
@@ -291,11 +335,17 @@ def train_phase2_nifty500():
         logger.info(f"  - Model training: {train_time:.1f}s ({train_time/60:.1f} min)")
         logger.info(f"  - Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
         logger.info(f"\nModel saved:")
-        logger.info(f"  - {model_path}")
+        logger.info(f"  - MLflow Registry: {model_name} (Staging)")
+        logger.info(f"  - Pickle backup: {model_path}")
+        logger.info(f"\nMLflow:")
+        logger.info(f"  - Experiment: gbdt_{UNIVERSE_NAME}_{FEATURE_VERSION}")
+        logger.info(f"  - Run ID: {results.get('mlflow_run_id', 'N/A')}")
+        logger.info(f"  - UI: http://localhost:5000")
         logger.info(f"\nNext steps:")
-        logger.info(f"  1. Run validation: python scripts/validation/validate_gbdt_nifty500.py")
-        logger.info(f"  2. Review comprehensive validation report")
-        logger.info(f"  3. If successful → deploy to production")
+        logger.info(f"  1. View in MLflow UI: http://localhost:5000")
+        logger.info(f"  2. Run validation: python scripts/validation/validate_gbdt_nifty500.py")
+        logger.info(f"  3. Review comprehensive validation report")
+        logger.info(f"  4. If successful → deploy to production (promote Staging → Production)")
         logger.info("=" * 80)
 
         return strategy

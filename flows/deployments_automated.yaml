@@ -41,9 +41,9 @@ deployments:
       - data-refresh
       - daily
 
-  # Weekly Model Retrain - Monday 18:00 IST (12:30 UTC)
-  # Retrains models with latest features collected during the week
-  # Requires manual approval before deployment (user preference)
+  # Weekly Model Retrain - Production (Nifty 500)
+  # Monday 18:00 IST (12:30 UTC)
+  # Retrains GBDT on Nifty 500 with v3_full_ml features
   - name: weekly-model-retrain
     entrypoint: flows/automated_model_retrain.py:weekly_model_retrain_flow
     work_pool:
@@ -51,10 +51,56 @@ deployments:
     schedule:
       cron: "30 12 * * 1"  # 18:00 IST on Mondays
       timezone: "UTC"
-    parameters: {}
-    description: "Weekly model retraining with manual approval"
+    parameters:
+      strategy_name: "gbdt"
+      universe_name: "nifty500"
+      feature_version: "v3_full_ml"
+    description: "Weekly GBDT model retraining on Nifty 500 with v3_full_ml features (manual approval required)"
     tags:
       - automated
       - model-retrain
       - weekly
       - manual-approval
+      - mlflow
+      - gbdt
+      - nifty500
+      - production
+
+  # Weekly Model Retrain - Nifty 100 Testing
+  # Manual trigger only (for testing with smaller universe)
+  - name: weekly-model-retrain-nifty100
+    entrypoint: flows/automated_model_retrain.py:weekly_model_retrain_flow
+    work_pool:
+      name: default
+    schedule: null  # Manual trigger only
+    parameters:
+      strategy_name: "gbdt"
+      universe_name: "nifty100"
+      feature_version: "v3_full_ml"
+    description: "GBDT model retraining on Nifty 100 with v3_full_ml features (manual trigger for testing)"
+    tags:
+      - model-retrain
+      - manual
+      - mlflow
+      - gbdt
+      - nifty100
+      - testing
+
+  # Weekly Model Retrain - Experimental Feature Sets
+  # Manual trigger only (for testing different feature sets)
+  - name: weekly-model-retrain-experimental
+    entrypoint: flows/automated_model_retrain.py:weekly_model_retrain_flow
+    work_pool:
+      name: default
+    schedule: null  # Manual trigger only
+    parameters:
+      strategy_name: "gbdt"
+      universe_name: "nifty500"
+      feature_version: "v1_baseline"  # Change as needed for experiments
+    description: "GBDT experimental feature set testing (manual trigger - override feature_version param)"
+    tags:
+      - model-retrain
+      - experimental
+      - mlflow
+      - gbdt
+      - research
