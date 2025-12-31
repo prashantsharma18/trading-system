@@ -534,7 +534,7 @@ class GBDTStrategy(BaseStrategy):
         df_filtered = df_filtered.filter(pl.col("symbol").is_in(clean_symbols))
 
         # Get feature matrix (exclude symbol column) - now all float64
-        X = df_clean.select(self.feature_names).to_numpy(writable=True)
+        X = df_clean.select(self.feature_names).to_numpy()
 
         # Generate predictions
         predictions = self.model.predict(X)
@@ -740,6 +740,33 @@ class GBDTStrategy(BaseStrategy):
 
             strategy.feature_names = feature_names
             strategy.is_trained = True
+
+            # Load feature importance from artifact
+            try:
+                import json
+
+                # List artifacts in feature_importance directory
+                artifacts = client.list_artifacts(version.run_id, 'feature_importance')
+
+                if artifacts:
+                    # Get the first JSON file in the feature_importance directory
+                    importance_artifact = artifacts[0]
+
+                    # Download the artifact
+                    artifact_path = f"runs:/{version.run_id}/{importance_artifact.path}"
+                    local_path = mlflow.artifacts.download_artifacts(artifact_path)
+
+                    with open(local_path, 'r') as f:
+                        strategy.feature_importance = json.load(f)
+
+                    logger.info(f"Loaded feature importance ({len(strategy.feature_importance)} features)")
+                else:
+                    logger.warning("No feature importance artifacts found")
+                    strategy.feature_importance = None
+
+            except Exception as e:
+                logger.warning(f"Could not load feature importance: {e}")
+                strategy.feature_importance = None
 
             # Try to parse last train date from params
             end_date_str = run.data.params.get("end_date")
