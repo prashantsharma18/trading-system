@@ -35,7 +35,7 @@ st.sidebar.info(f"Environment: **{settings.environment}**")
 
 page = st.sidebar.selectbox(
     "Navigation",
-    ["Portfolio Overview", "Strategy Performance", "System Monitoring", "Backtest Results"]
+    ["Portfolio Overview", "Strategy Performance", "Stock Predictions", "System Monitoring", "Backtest Results"]
 )
 
 # Main content
@@ -85,6 +85,10 @@ elif page == "Strategy Performance":
     # IC chart
     st.subheader("Information Coefficient (IC) Tracking")
     st.info("IC trend chart will be displayed here")
+
+elif page == "Stock Predictions":
+    from pages.predictions import render_predictions_page
+    render_predictions_page()
 
 elif page == "System Monitoring":
     st.header("System Monitoring")

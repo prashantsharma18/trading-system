@@ -31,14 +31,55 @@ prefect deploy flows/automated_data_refresh.py:daily_data_refresh_flow \
     --description "Daily data refresh after market close"
 
 echo ""
-echo "📋 Deploying: weekly-model-retrain"
+echo "📋 Deploying: weekly-model-retrain (Production - Nifty 500)"
 echo "   Schedule: Monday 18:00 IST (12:30 UTC)"
+echo "   Strategy: gbdt | Universe: nifty500 | Features: v3_full_ml"
 prefect deploy flows/automated_model_retrain.py:weekly_model_retrain_flow \
     --name weekly-model-retrain \
     --pool default \
     --cron "30 12 * * 1" \
     --timezone "UTC" \
-    --description "Weekly model retraining with manual approval"
+    --param strategy_name=gbdt \
+    --param universe_name=nifty500 \
+    --param feature_version=v3_full_ml \
+    --description "Weekly GBDT model retraining on Nifty 500 with v3_full_ml features (manual approval required)" \
+    --tag automated \
+    --tag model-retrain \
+    --tag weekly \
+    --tag mlflow \
+    --tag production
+
+echo ""
+echo "📋 Deploying: weekly-model-retrain-nifty100 (Testing)"
+echo "   Schedule: Manual trigger only"
+echo "   Strategy: gbdt | Universe: nifty100 | Features: v3_full_ml"
+prefect deploy flows/automated_model_retrain.py:weekly_model_retrain_flow \
+    --name weekly-model-retrain-nifty100 \
+    --pool default \
+    --param strategy_name=gbdt \
+    --param universe_name=nifty100 \
+    --param feature_version=v3_full_ml \
+    --description "GBDT model retraining on Nifty 100 (manual trigger for testing)" \
+    --tag model-retrain \
+    --tag manual \
+    --tag mlflow \
+    --tag testing
+
+echo ""
+echo "📋 Deploying: weekly-model-retrain-experimental (Research)"
+echo "   Schedule: Manual trigger only"
+echo "   Strategy: gbdt | Universe: nifty500 | Features: v1_baseline"
+prefect deploy flows/automated_model_retrain.py:weekly_model_retrain_flow \
+    --name weekly-model-retrain-experimental \
+    --pool default \
+    --param strategy_name=gbdt \
+    --param universe_name=nifty500 \
+    --param feature_version=v1_baseline \
+    --description "GBDT experimental feature set testing (manual trigger)" \
+    --tag model-retrain \
+    --tag experimental \
+    --tag mlflow \
+    --tag research
 
 echo ""
 echo "================================================"

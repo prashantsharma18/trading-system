@@ -1,0 +1,245 @@
+# Feature Set Configuration
+# Defines different feature combinations for model training and comparison
+#
+# Usage:
+#   from lib.mlflow_integration import FeatureSetVersioning
+#   config = FeatureSetVersioning.get_feature_config("v3_full_ml")
+#
+# When adding a new feature set:
+#   1. Add configuration below
+#   2. Update lib/mlflow_integration.py FEATURE_SETS dictionary
+#   3. Document expected_count based on actual feature engineering
+#   4. Test with training script
+
+feature_sets:
+  v1_baseline:
+    description: "Baseline technical + cross-asset features"
+    rationale: "Minimal feature set for baseline performance"
+    recommended_for: "Quick training, baseline comparison"
+    expected_count: 50
+    include:
+      technical: true
+      cross_asset: true
+      regime: false
+      fundamentals: false
+      analyst: false
+      sentiment: false
+    feature_categories:
+      technical:
+        - returns (1d, 5d, 20d, 60d)
+        - volatility (20d, 60d)
+        - volume_ratio
+        - rsi_14
+        - macd
+        - bb_position (Bollinger Bands)
+        - atr_14
+        - obv (On-Balance Volume)
+        - dist_from_high/low (20d, 120d)
+      cross_asset:
+        - nifty50 returns (1d, 5d, 20d)
+        - vix (level and change)
+        - usdinr (level and change)
+        - crude_price
+        - gold returns
+
+  v2_with_regime:
+    description: "Baseline + regime detection features"
+    rationale: "Add HMM regime features for market state awareness"
+    recommended_for: "Regime-aware trading strategies"
+    expected_count: 55
+    include:
+      technical: true
+      cross_asset: true
+      regime: true
+      fundamentals: false
+      analyst: false
+      sentiment: false
+    feature_categories:
+      technical: !inherit v1_baseline.technical
+      cross_asset: !inherit v1_baseline.cross_asset
+      regime:
+        - regime_state (bull/bear/sideways)
+        - regime_confidence
+        - state_probabilities (multi-state HMM)
+        - time_in_regime
+
+  v3_full_ml:
+    description: "Full ML features (no analyst/sentiment)"
+    rationale: "Best balance of feature coverage and data availability"
+    recommended_for: "Production use (default)"
+    expected_count: 93
+    include:
+      technical: true
+      cross_asset: true
+      regime: true
+      fundamentals: true
+      analyst: false
+      sentiment: false
+    feature_categories:
+      technical: !inherit v1_baseline.technical
+      cross_asset: !inherit v1_baseline.cross_asset
+      regime: !inherit v2_with_regime.regime
+      fundamentals:
+        - market_cap
+        - pe_ratio
+        - pb_ratio
+        - roe (Return on Equity)
+        - debt_to_equity
+        - eps (Earnings Per Share)
+        - revenue_growth
+        - profit_margin
+        - operating_margin
+        - current_ratio
+        - quick_ratio
+        - asset_turnover
+        - dividend_yield
+
+  v4_complete:
+    description: "All available features (sparse data for some stocks)"
+    rationale: "Maximum feature coverage (some stocks have missing data)"
+    recommended_for: "Experimental - high null rate for analyst/sentiment"
+    expected_count: 110
+    include:
+      technical: true
+      cross_asset: true
+      regime: true
+      fundamentals: true
+      analyst: true
+      sentiment: true
+    feature_categories:
+      technical: !inherit v1_baseline.technical
+      cross_asset: !inherit v1_baseline.cross_asset
+      regime: !inherit v2_with_regime.regime
+      fundamentals: !inherit v3_full_ml.fundamentals
+      analyst:
+        - analyst_rating (buy/hold/sell consensus)
+        - target_price
+        - analyst_count
+        - rating_change_30d
+      sentiment:
+        - news_sentiment_score
+        - news_volume_30d
+        - social_sentiment (if available)
+
+  v5_technical_only:
+    description: "Technical indicators only"
+    rationale: "Pure price/volume technical analysis"
+    recommended_for: "Testing importance of cross-asset features"
+    expected_count: 30
+    include:
+      technical: true
+      cross_asset: false
+      regime: false
+      fundamentals: false
+      analyst: false
+      sentiment: false
+    feature_categories:
+      technical: !inherit v1_baseline.technical
+
+  # Custom experimental feature sets
+  v6_fundamental_focus:
+    description: "Fundamentals + minimal technical"
+    rationale: "Test fundamental-driven strategies"
+    recommended_for: "Long-term value investing strategies"
+    expected_count: 45
+    include:
+      technical: true  # Only returns and volatility
+      cross_asset: false
+      regime: false
+      fundamentals: true
+      analyst: true
+      sentiment: false
+    feature_categories:
+      technical:
+        - returns (20d, 60d)
+        - volatility (60d)
+      fundamentals: !inherit v3_full_ml.fundamentals
+      analyst: !inherit v4_complete.analyst
+
+# Feature Engineering Parameters
+feature_engineering:
+  lookback_periods:
+    short: 5
+    medium: 20
+    long: 60
+    very_long: 120
+
+  volatility_windows:
+    - 20
+    - 60
+
+  technical_indicators:
+    rsi_period: 14
+    macd_fast: 12
+    macd_slow: 26
+    macd_signal: 9
+    bb_period: 20
+    bb_std: 2
+    atr_period: 14
+
+  cross_asset_symbols:
+    - NIFTY50
+    - INDIA_VIX
+    - USDINR
+    - CRUDEOIL
+    - GOLD
+
+# Model Training Hyperparameters by Dataset Size
+hyperparameter_scaling:
+  # Dataset size: num_stocks × num_days
+  # Rule of thumb: samples_per_leaf should be >500 for production
+
+  small:  # <10K samples (e.g., 50 stocks × 6 months)
+    max_samples: 10000
+    lgbm_params:
+      num_leaves: 31
+      learning_rate: 0.05
+      min_data_in_leaf: 20
+      max_depth: 6
+
+  medium:  # 10K-30K samples (e.g., 100 stocks × 1 year)
+    max_samples: 30000
+    lgbm_params:
+      num_leaves: 47
+      learning_rate: 0.04
+      min_data_in_leaf: 50
+      max_depth: 7
+
+  large:  # 30K-100K samples (e.g., 250 stocks × 1 year)
+    max_samples: 100000
+    lgbm_params:
+      num_leaves: 55
+      learning_rate: 0.03
+      min_data_in_leaf: 80
+      max_depth: 8
+
+  very_large:  # >100K samples (e.g., 500 stocks × 2 years)
+    max_samples: 999999
+    lgbm_params:
+      num_leaves: 63
+      learning_rate: 0.025
+      min_data_in_leaf: 100
+      max_depth: 8
+
+# Data Quality Thresholds
+data_quality:
+  min_non_null_pct: 0.7  # Minimum 70% non-null values
+  max_outlier_pct: 0.05  # Maximum 5% outliers
+  min_variance: 0.001    # Minimum feature variance
+
+# Feature Selection
+feature_selection:
+  method: "importance"  # importance, correlation, recursive
+  importance_threshold: 0.01  # Drop features with <1% importance
+  correlation_threshold: 0.95  # Drop highly correlated features (>0.95)
+  max_features: 150  # Maximum features to use in final model
+
+# Metadata
+metadata:
+  version: "1.0"
+  last_updated: "2025-12-30"
+  author: "Trading System"
+  notes: |
+    Feature sets are version-controlled to ensure reproducibility.
+    When training a model, always specify the feature_version parameter.
+    MLflow will track which features were used for each model version.

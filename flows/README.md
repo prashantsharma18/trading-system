@@ -335,3 +335,67 @@ After data ingestion is working:
 - `../lib/models/market_data.py` - Database models
 - `../scripts/init_database.py` - Schema initialization
 - `../scripts/test_data_ingestion.py` - Test suite
+
+
+## Deployment Commands
+### Method 1: Deploy from YAML (Declarative)
+
+```bash
+# Deploy ALL flows from a YAML file
+docker exec trading_worker sh -c "cd /app/flows && prefect deploy --all"
+
+# Deploy specific flow by name
+docker exec trading_worker sh -c "cd /app/flows && prefect deploy -n daily-update"
+
+# Deploy from specific YAML file
+docker exec trading_worker sh -c "cd /app/flows && prefect deploy -f deployments.yaml --all"
+```
+
+## Method 2: Use Deployment Script (Current Method)
+Your system currently uses scripts/production/deploy_flows.sh:
+
+```bash
+docker exec trading_worker bash /app/scripts/production/deploy_flows.sh
+```
+
+This script uses CLI commands instead of YAML:
+
+```bash
+prefect deploy flows/health_check.py:daily_health_check_flow \
+    --name daily-health-check \
+    --pool default \
+    --cron "30 3 * * *" \
+    --timezone "UTC"
+```
+
+## Method 3: Direct CLI Deployment
+
+```bash
+# Deploy a single flow directly (no YAML needed)
+docker exec trading_worker prefect deploy \
+    flows/automated_model_retrain.py:weekly_model_retrain_flow \
+    --name weekly-model-retrain \
+    --pool default \
+    --cron "30 12 * * 1"
+```
+
+## Complete Deployment Workflow
+
+```bash
+# 1. Verify Prefect server is running
+docker-compose -f docker-compose.dev.yml ps prefect-server
+
+# 2. Deploy flows (choose one method):
+
+# Option A: Use deployment script (current method)
+docker exec trading_worker bash /app/scripts/production/deploy_flows.sh
+
+# Option B: Deploy from YAML
+docker exec trading_worker sh -c "cd /app/flows && prefect deploy --all"
+
+# 3. Verify deployments
+docker exec trading_worker prefect deployment ls
+
+# 4. Check schedules in Prefect UI
+# Open browser: http://localhost:4200
+```

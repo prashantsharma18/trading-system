@@ -19,7 +19,7 @@ Expected Performance:
 
 import logging
 from datetime import datetime, timedelta
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Any
 import pickle
 from pathlib import Path
 
@@ -27,8 +27,11 @@ import polars as pl
 import numpy as np
 import lightgbm as lgb
 from sklearn.model_selection import train_test_split
+import mlflow
+from mlflow.tracking import MlflowClient
 
 from strategies.base import BaseStrategy, Signal
+from lib.mlflow_integration import MLflowTracker, FeatureSetVersioning
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +97,11 @@ class GBDTStrategy(BaseStrategy):
         self.last_train_date: Optional[datetime] = None
         self.feature_names: List[str] = []
         self.feature_importance: Optional[Dict[str, float]] = None
+
+        # MLflow integration
+        self.mlflow_tracker = MLflowTracker()
+        self.mlflow_run_id: Optional[str] = None
+        self.mlflow_enabled = config.get("mlflow_enabled", True) if config else True
 
     def get_required_features(self) -> List[str]:
         """
@@ -233,20 +241,58 @@ class GBDTStrategy(BaseStrategy):
 
         return X, y, available_features
 
-    def train_model(self, df: pl.DataFrame, validation_split: float = 0.2) -> bool:
+    def train_model(
+        self,
+        df: pl.DataFrame,
+        start_date: datetime = None,
+        end_date: datetime = None,
+        feature_version: str = "v3_full_ml",
+        universe_name: str = "nifty500",
+        validation_split: float = 0.2
+    ) -> Dict[str, Any]:
         """
-        Train GBDT model on historical data.
+        Train GBDT model with MLflow tracking.
 
         Args:
             df: DataFrame with features and historical data
+            start_date: Training start date (for logging)
+            end_date: Training end date (for logging)
+            feature_version: Feature set version (v1_baseline, v2_with_regime, v3_full_ml, etc.)
+            universe_name: Stock universe identifier (nifty100, nifty500, etc.)
             validation_split: Fraction of data for validation
 
         Returns:
-            True if training successful
+            Dict with training metrics and MLflow run_id
         """
+        training_start_time = datetime.now()
+
         logger.info("=" * 60)
         logger.info("Training GBDT model")
         logger.info("=" * 60)
+
+        # Validate feature set
+        if self.mlflow_enabled:
+            try:
+                feature_config = FeatureSetVersioning.get_feature_config(feature_version)
+                logger.info(f"Using feature set: {feature_version} - {feature_config['description']}")
+            except ValueError as e:
+                logger.warning(f"Invalid feature version: {e}, continuing anyway")
+
+            # START MLFLOW RUN
+            self.mlflow_run_id = self.mlflow_tracker.start_training_run(
+                strategy_name="gbdt",
+                universe=universe_name,
+                feature_version=feature_version,
+                params={
+                    **self.config["lgbm_params"],
+                    "forecast_horizon": self.config["forecast_horizon"],
+                    "top_pct": self.config["top_pct"],
+                    "max_positions": self.config["max_positions"],
+                    "start_date": start_date.isoformat() if start_date else None,
+                    "end_date": end_date.isoformat() if end_date else None,
+                    "validation_split": validation_split
+                }
+            )
 
         # Prepare training data
         forecast_horizon = self.get_config("forecast_horizon", 5)
@@ -254,7 +300,7 @@ class GBDTStrategy(BaseStrategy):
 
         if X is None or len(X) == 0:
             logger.error("Failed to prepare training data")
-            return False
+            return {"success": False, "error": "Failed to prepare training data"}
 
         self.feature_names = feature_names
 
@@ -306,22 +352,68 @@ class GBDTStrategy(BaseStrategy):
         for i, (feature, importance) in enumerate(sorted_importance[:10], 1):
             logger.info(f"  {i}. {feature}: {importance:.2f}")
 
-        # Validation metrics
-        y_pred = self.model.predict(X_val)
-        rmse = np.sqrt(np.mean((y_pred - y_val) ** 2))
-        mae = np.mean(np.abs(y_pred - y_val))
-        corr = np.corrcoef(y_pred, y_val)[0, 1]
+        # Calculate metrics
+        train_pred = self.model.predict(X_train)
+        val_pred = self.model.predict(X_val)
+
+        train_rmse = np.sqrt(np.mean((train_pred - y_train) ** 2))
+        val_rmse = np.sqrt(np.mean((val_pred - y_val) ** 2))
+        train_mae = np.mean(np.abs(train_pred - y_train))
+        val_mae = np.mean(np.abs(val_pred - y_val))
+        correlation = np.corrcoef(val_pred, y_val)[0, 1]
+
+        training_time_sec = (datetime.now() - training_start_time).total_seconds()
 
         logger.info("\nValidation Metrics:")
-        logger.info(f"  RMSE: {rmse:.4f}")
-        logger.info(f"  MAE: {mae:.4f}")
-        logger.info(f"  Correlation: {corr:.4f}")
+        logger.info(f"  Train RMSE: {train_rmse:.4f}")
+        logger.info(f"  Val RMSE: {val_rmse:.4f}")
+        logger.info(f"  Train MAE: {train_mae:.4f}")
+        logger.info(f"  Val MAE: {val_mae:.4f}")
+        logger.info(f"  Correlation: {correlation:.4f}")
+        logger.info(f"  Training time: {training_time_sec:.1f}s")
+
+        # LOG TO MLFLOW
+        if self.mlflow_enabled and self.mlflow_run_id:
+            self.mlflow_tracker.log_training_metrics(
+                train_rmse=train_rmse,
+                val_rmse=val_rmse,
+                train_mae=train_mae,
+                val_mae=val_mae,
+                correlation=correlation,
+                training_time_sec=training_time_sec,
+                num_samples=len(X_train) + len(X_val),
+                num_features=len(self.feature_names)
+            )
+
+            self.mlflow_tracker.log_feature_importance(self.feature_importance)
+
+            try:
+                FeatureSetVersioning.log_feature_set_to_mlflow(feature_version)
+            except ValueError:
+                pass  # Feature version not in predefined sets, skip
+
+        # Update state
+        self.last_train_date = end_date if end_date else datetime.now()
 
         logger.info("=" * 60)
         logger.info("✅ Model training complete!")
         logger.info("=" * 60)
 
-        return True
+        # Return results dictionary
+        results = {
+            "success": True,
+            "train_rmse": train_rmse,
+            "val_rmse": val_rmse,
+            "train_mae": train_mae,
+            "val_mae": val_mae,
+            "correlation": correlation,
+            "training_time_sec": training_time_sec,
+            "num_samples": len(X_train) + len(X_val),
+            "num_features": len(self.feature_names),
+            "mlflow_run_id": self.mlflow_run_id
+        }
+
+        return results
 
     def should_retrain(self, date: datetime) -> bool:
         """
@@ -336,7 +428,11 @@ class GBDTStrategy(BaseStrategy):
         if self.model is None or self.last_train_date is None:
             return True
 
-        days_since_train = (date - self.last_train_date).days
+        # Handle timezone-aware and timezone-naive datetime comparison
+        date_naive = date.replace(tzinfo=None) if date.tzinfo else date
+        last_train_naive = self.last_train_date.replace(tzinfo=None) if self.last_train_date.tzinfo else self.last_train_date
+
+        days_since_train = (date_naive - last_train_naive).days
         retrain_days = self.get_config("retrain_days", 21)
 
         return days_since_train >= retrain_days
@@ -438,7 +534,7 @@ class GBDTStrategy(BaseStrategy):
         df_filtered = df_filtered.filter(pl.col("symbol").is_in(clean_symbols))
 
         # Get feature matrix (exclude symbol column) - now all float64
-        X = df_clean.select(self.feature_names).to_numpy(writable=True)
+        X = df_clean.select(self.feature_names).to_numpy()
 
         # Generate predictions
         predictions = self.model.predict(X)
@@ -499,13 +595,208 @@ class GBDTStrategy(BaseStrategy):
 
         return signals
 
+    def save_to_mlflow_registry(
+        self,
+        model_name: str,
+        stage: str = "Staging",
+        description: Optional[str] = None
+    ) -> str:
+        """
+        Save model to MLflow Model Registry.
+
+        Args:
+            model_name: Registry name (e.g., "gbdt_nifty500")
+            stage: Initial stage - "Staging", "Production", or "None" (default: "Staging")
+            description: Optional model description
+
+        Returns:
+            model_version (e.g., "3")
+        """
+        if not self.mlflow_enabled or self.mlflow_run_id is None:
+            raise ValueError("MLflow tracking not enabled or no active run")
+
+        if self.model is None:
+            raise ValueError("No trained model to register")
+
+        # Check if run is already active
+        active_run = mlflow.active_run()
+
+        if active_run and active_run.info.run_id == self.mlflow_run_id:
+            # Run is already active, use it directly
+            version = self.mlflow_tracker.register_model(
+                model=self.model,
+                model_name=model_name,
+                stage=stage,
+                description=description
+            )
+        else:
+            # Need to resume the run
+            with mlflow.start_run(run_id=self.mlflow_run_id):
+                version = self.mlflow_tracker.register_model(
+                    model=self.model,
+                    model_name=model_name,
+                    stage=stage,
+                    description=description
+                )
+
+        logger.info(f"✅ Model registered: {model_name} v{version} ({stage})")
+        return version
+
+    @classmethod
+    def load_from_mlflow_registry(
+        cls,
+        model_name: str,
+        stage: str = "Production",
+        config: Optional[dict] = None
+    ) -> "GBDTStrategy":
+        """
+        Load model from MLflow Model Registry.
+
+        Args:
+            model_name: Model registry name (e.g., "gbdt_nifty500")
+            stage: "Production", "Staging", or version number (e.g., "1", "2", "3")
+            config: Optional strategy config
+
+        Returns:
+            GBDTStrategy instance with loaded model
+        """
+        strategy = cls(config=config)
+
+        # Load metadata from MLflow run
+        client = MlflowClient()
+
+        try:
+            # MLflow 2.9+ uses aliases (lowercase) instead of stages
+            # Try alias-based loading first (new API)
+            if stage in ["Production", "Staging"]:
+                alias = stage.lower()  # "production" or "staging"
+
+                try:
+                    # Try loading by alias (MLflow 2.9+)
+                    model_uri = f"models:/{model_name}@{alias}"
+                    strategy.model = mlflow.lightgbm.load_model(model_uri)
+
+                    # Get model version from alias
+                    model_version = client.get_model_version_by_alias(model_name, alias)
+                    version = model_version
+
+                    logger.info(f"Loaded model using alias '{alias}': {model_name} v{version.version}")
+
+                except Exception as alias_error:
+                    # Fallback to deprecated stage API (older MLflow or no alias set)
+                    logger.warning(f"Alias-based loading failed: {alias_error}")
+                    logger.info(f"Falling back to stage-based loading...")
+
+                    model_uri = f"models:/{model_name}/{stage}"
+                    strategy.model = mlflow.lightgbm.load_model(model_uri)
+
+                    versions = client.get_latest_versions(model_name, stages=[stage])
+
+                    if not versions:
+                        raise ValueError(f"No versions of model with name '{model_name}' and stage '{stage}' found")
+
+                    version = versions[0]
+            else:
+                # Load specific version number
+                model_uri = f"models:/{model_name}/{stage}"
+                strategy.model = mlflow.lightgbm.load_model(model_uri)
+
+                version = client.get_model_version(model_name, stage)
+
+            run = client.get_run(version.run_id)
+
+            # Restore ALL feature names from artifact (new method)
+            # Try loading from feature_names artifact first (contains all features)
+            feature_names = []
+            try:
+                import tempfile
+                import json
+                from pathlib import Path
+
+                # Download feature_names artifact
+                artifact_uri = f"{run.info.artifact_uri}/feature_names/feature_names.json"
+                local_path = mlflow.artifacts.download_artifacts(artifact_uri)
+
+                with open(local_path, 'r') as f:
+                    feature_data = json.load(f)
+                    feature_names = feature_data.get("feature_names", [])
+
+                logger.info(f"Loaded {len(feature_names)} features from artifact")
+
+            except Exception as e:
+                # Fallback to old method (only gets top 20 from params)
+                logger.warning(f"Could not load feature_names artifact: {e}")
+                logger.warning("Falling back to loading from params (may only get top 20)")
+
+                for i in range(1, 200):  # Check up to 200 features
+                    feat_name = run.data.params.get(f"top_feature_{i}")
+                    if feat_name:
+                        feature_names.append(feat_name)
+                    else:
+                        break
+
+            if not feature_names:
+                raise ValueError(f"Could not restore feature names for model {model_name} v{version.version}")
+
+            strategy.feature_names = feature_names
+            strategy.is_trained = True
+
+            # Load feature importance from artifact
+            try:
+                import json
+
+                # List artifacts in feature_importance directory
+                artifacts = client.list_artifacts(version.run_id, 'feature_importance')
+
+                if artifacts:
+                    # Get the first JSON file in the feature_importance directory
+                    importance_artifact = artifacts[0]
+
+                    # Download the artifact
+                    artifact_path = f"runs:/{version.run_id}/{importance_artifact.path}"
+                    local_path = mlflow.artifacts.download_artifacts(artifact_path)
+
+                    with open(local_path, 'r') as f:
+                        strategy.feature_importance = json.load(f)
+
+                    logger.info(f"Loaded feature importance ({len(strategy.feature_importance)} features)")
+                else:
+                    logger.warning("No feature importance artifacts found")
+                    strategy.feature_importance = None
+
+            except Exception as e:
+                logger.warning(f"Could not load feature importance: {e}")
+                strategy.feature_importance = None
+
+            # Try to parse last train date from params
+            end_date_str = run.data.params.get("end_date")
+            if end_date_str and end_date_str != "None":
+                try:
+                    strategy.last_train_date = datetime.fromisoformat(end_date_str)
+                except (ValueError, TypeError):
+                    strategy.last_train_date = None
+
+            logger.info(f"✅ Loaded model: {model_name} v{version.version} ({stage})")
+            logger.info(f"   Features: {len(strategy.feature_names)}")
+            logger.info(f"   Last train date: {strategy.last_train_date}")
+
+            return strategy
+
+        except Exception as e:
+            logger.error(f"Failed to load model from MLflow: {e}")
+            raise
+
     def save_model(self, filepath: str):
         """
-        Save trained model to disk.
+        Save trained model to disk (DEPRECATED - use save_to_mlflow_registry).
+
+        Kept for backward compatibility.
 
         Args:
             filepath: Path to save model
         """
+        logger.warning("⚠️  save_model() is deprecated. Use save_to_mlflow_registry() instead.")
+
         if self.model is None:
             logger.error("No model to save")
             return
@@ -523,7 +814,7 @@ class GBDTStrategy(BaseStrategy):
         with open(filepath, 'wb') as f:
             pickle.dump(model_data, f)
 
-        logger.info(f"Model saved to {filepath}")
+        logger.info(f"Model saved to {filepath} (pickle backup)")
 
     def load_model(self, filepath: str):
         """
